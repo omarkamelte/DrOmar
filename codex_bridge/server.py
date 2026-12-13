@@ -11,6 +11,9 @@ from uuid import uuid4
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from core.formula import BUILTIN, calculate, number
+from core.routing import roles
+
+ROOT = Path(__file__).resolve().parents[1]
 
 VERSIONS = {"2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"}
 TOOL = {
@@ -28,12 +31,58 @@ TOOL = {
     "annotations": {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
 }
 
+CATALOG = {
+    "name": "dromar_catalog",
+    "description": "Read the bundled DrOmar agent and skill registry. Does not access user overrides or Hermes state.",
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "section": {"type": "string", "enum": ["agents", "skills"]},
+            "role": {"type": "string", "description": "Optional exact DrOmar role ID, e.g. reader"}
+        },
+        "required": ["section"],
+        "additionalProperties": False
+    },
+    "annotations": TOOL["annotations"]
+}
+
+
+def tool_result(value):
+    return {"result": {"content": [{"type": "text", "text": json.dumps(value, allow_nan=False)}]}}
+
+
+def catalog(args):
+    if not isinstance(args, dict) or not set(args) <= {"section", "role"}:
+        return error(-32602, "Invalid catalog arguments")
+    section, role = args.get("section"), args.get("role")
+    enabled = [a for a in roles() if a["enabled"]]
+    if role is not None:
+        enabled = [a for a in enabled if a["id"] == role]
+        if not enabled:
+            return error(-32602, "Unknown or disabled bundled role")
+    if section == "agents":
+        items = [{k: a[k] for k in ("id", "name", "description", "tier", "model", "reasoning")}
+                 for a in enabled]
+    elif section == "skills":
+        available = {p.name for p in (ROOT / "skills").iterdir()
+                     if p.is_dir() and (p / "SKILL.md").is_file()}
+        items = [{"id": sid, "roles": [a["id"] for a in enabled if sid in a["skills"]]}
+                 for sid in sorted(available)
+                 if role is None or any(sid in a["skills"] for a in enabled)]
+    else:
+        return error(-32602, "Unknown catalog section")
+    return tool_result({"source": "DrOmar Core", "scope": "bundled-defaults",
+                        "section": section, "role": role, "items": items,
+                        "receipt": uuid4().hex})
+
 
 def error(code, message):
     return {"error": {"code": code, "message": message}}
 
 
 def call_tool(params):
+    if params.get("name") == CATALOG["name"]:
+        return catalog(params.get("arguments"))
     if params.get("name") != TOOL["name"]:
         return error(-32602, "Unknown tool")
     args = params.get("arguments")
@@ -60,12 +109,12 @@ def dispatch(method, params):
         return {"result": {
             "protocolVersion": requested if isinstance(requested, str) and requested in VERSIONS else "2025-06-18",
             "capabilities": {"tools": {}},
-            "serverInfo": {"name": "dromar-codex-smoke", "version": "0.1.0"}
+            "serverInfo": {"name": "dromar-codex-smoke", "version": "0.2.0"}
         }}
     if method == "ping":
         return {"result": {}}
     if method == "tools/list":
-        return {"result": {"tools": [TOOL]}}
+        return {"result": {"tools": [TOOL, CATALOG]}}
     if method == "tools/call":
         return call_tool(params)
     return error(-32601, "Method not found")
