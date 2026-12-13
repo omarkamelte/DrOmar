@@ -1,4 +1,5 @@
 """Native execution contracts: no custom lifecycle or presentation replacement."""
+import json
 import unittest
 
 import test_adapter_contract as contracts
@@ -40,8 +41,17 @@ class NativeExecutionTests(unittest.TestCase):
         self.assertEqual(route['label'], 'Tester')
         with self.assertRaises(ValueError):
             self.host.backend.route_task({'dromar_role': 'qa', 'dromar_effort': 'invented'}, {})
+        # CI has no user's Hermes/Codex model cache. Supply the exact
+        # capability metadata that the real configuration path requires.
+        (self.fixture.root / 'provider_models_cache.json').write_text(json.dumps({
+            'openai-codex': {'models': [
+                {'id': model, 'supported_reasoning_levels': ['low', 'medium', 'high']}
+                for model in ('gpt-6.2-sol', 'gpt-6.3-astra')
+            ]}
+        }), encoding='utf-8')
         self.fixture.turn('Config DrOmar')
-        self.fixture.turn('setthink Tester high')
+        saved = self.fixture.turn('setthink Tester high')
+        self.assertIn('saved', saved['message'])
         self.fixture.turn('done')
         pinned = self.host.backend.route_task({'dromar_role': 'qa', 'dromar_effort': 'low'}, {})
         self.assertEqual(pinned['reasoning_effort'], 'high')
