@@ -54,7 +54,7 @@ def agent_report(store,project,aid=None,verbose=False):
             name=a.get("name",k);original=a.get("original_name",name)
             lines.append(f"👤 {name}"+(f" ({original})" if original!=name else "")+f" | {t['requests']} requests · {t['tasks']} tasks · ✅ {t['completed'] or 0} · ❌ {t['failed'] or 0}")
             lines.append("  "+usage_line(u))
-            if aid or verbose:lines.append("  "+compact_breakdown(u))
+            if t["tasks"] or aid or verbose:lines.append("  "+compact_breakdown(u))
             lines.append("  "+vote_line(v))
             task_votes=dict(db.execute("SELECT v.rating,COUNT(*) FROM eo_votes v JOIN eo_task_runs t ON CAST(t.id AS TEXT)=v.target AND t.mission=v.mission JOIN eo_missions m ON m.id=t.mission WHERE m.project=? AND t.agent=? AND v.kind='task' GROUP BY v.rating",(project,k)))
             if task_votes and not aid:lines.append("  Task votes: "+vote_line(task_votes))
