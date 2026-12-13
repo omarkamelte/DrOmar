@@ -40,6 +40,7 @@ class Evolution:
     def scripts(self):
         with self.s.db() as db: return {**BUILTIN,**{r[0]:json.loads(r[1]) for r in db.execute("SELECT id,value FROM eo_scripts") if r[0] not in BUILTIN}}
     def run_formula(self,aid,inputs):
+        if aid in self.s.disabled_scripts(): raise ValueError("Formula disabled by user")
         spec=self.scripts().get(aid)
         if not spec: raise ValueError("Unknown formula")
         if not isinstance(inputs,dict): raise ValueError("Formula inputs must be an object")

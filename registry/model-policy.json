@@ -1,0 +1,100 @@
+{
+  "family_order": [
+    "luna",
+    "terra",
+    "sol",
+    "astra"
+  ],
+  "complexity_min_rank": {
+    "quick": 0,
+    "standard": 2,
+    "complex": 3
+  },
+  "roles": {
+    "principal-engineer": {
+      "tier": "standard",
+      "reasoning": "low",
+      "model": "auto"
+    },
+    "architect": {
+      "tier": "complex",
+      "reasoning": "low",
+      "model": "auto"
+    },
+    "developer": {
+      "tier": "standard",
+      "reasoning": "low",
+      "model": "auto"
+    },
+    "backend": {
+      "tier": "standard",
+      "reasoning": "low",
+      "model": "auto"
+    },
+    "frontend": {
+      "tier": "standard",
+      "reasoning": "low",
+      "model": "auto"
+    },
+    "ux": {
+      "tier": "standard",
+      "reasoning": "low",
+      "model": "auto"
+    },
+    "qa": {
+      "tier": "standard",
+      "reasoning": "low",
+      "model": "auto"
+    },
+    "security": {
+      "tier": "complex",
+      "reasoning": "low",
+      "model": "auto"
+    },
+    "reviewer": {
+      "tier": "complex",
+      "reasoning": "low",
+      "model": "auto"
+    },
+    "devops": {
+      "tier": "standard",
+      "reasoning": "low",
+      "model": "auto"
+    },
+    "researcher": {
+      "tier": "quick",
+      "reasoning": "low",
+      "model": "auto"
+    },
+    "data-scientist": {
+      "tier": "standard",
+      "reasoning": "low",
+      "model": "auto"
+    },
+    "capability-developer": {
+      "tier": "standard",
+      "reasoning": "low",
+      "model": "auto"
+    },
+    "skill-researcher": {
+      "tier": "quick",
+      "reasoning": "low",
+      "model": "auto"
+    },
+    "reader": {
+      "tier": "quick",
+      "reasoning": "low",
+      "model": "auto"
+    },
+    "web-searcher": {
+      "tier": "quick",
+      "reasoning": "low",
+      "model": "auto"
+    },
+    "tool-operator": {
+      "tier": "quick",
+      "reasoning": "low",
+      "model": "auto"
+    }
+  }
+}

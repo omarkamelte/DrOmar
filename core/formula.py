@@ -69,7 +69,8 @@ def validate_formula(spec):
         seen.add(tuple(sorted(case["inputs"].items())))
     if len(seen)<2: raise ValueError("Tests must use different inputs")
 
-BUILTIN={
- "independent-events":{"description":"Joint probability of two independent events; inputs p,q in [0,1].","variables":["p","q"],"expression":"p*q","tests":[{"inputs":{"p":0.5,"q":0.4},"expected":0.2},{"inputs":{"p":0,"q":1},"expected":0}]},
- "binomial-pmf":{"description":"Binomial probability P(X=k); integer 0<=k<=n<=200, 0<=p<=1.","variables":["n","k","p"],"expression":"comb(n,k)*p**k*(1-p)**(n-k)","tests":[{"inputs":{"n":4,"k":2,"p":0.5},"expected":0.375},{"inputs":{"n":1,"k":0,"p":0.2},"expected":0.8}]}
-}
+# Independent, declarative scripts; no execution during discovery.
+from pathlib import Path
+import json
+FORMULA_ROOT=Path(__file__).resolve().parents[1]/"scripts"/"formulas"
+BUILTIN={p.stem:json.loads(p.read_text(encoding="utf-8")) for p in sorted(FORMULA_ROOT.glob("*.json"))}

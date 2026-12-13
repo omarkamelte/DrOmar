@@ -4,6 +4,7 @@ from pathlib import Path
 from .core.session import SessionController
 from .core.store import UserStore, project_id
 from .core.config import Config
+from .core.capabilities import Capabilities
 from .core.project_skills import catalog as project_catalog, role_skills
 from .core.routing import discover_cached_models, route, PROVIDERS, valid_model
 from .core.evolution import Evolution, CANDIDATE_SCHEMA, REVIEW_SCHEMA
@@ -28,8 +29,8 @@ def register(ctx):
             return profile.supported_reasoning_efforts(model) if profile else None
         except (ImportError,AttributeError,TypeError,ValueError):
             return None
-    def config(store):
-        return Config(store,discover_cached_models(plugin_data_dir("engomar").parent.parent),supported,redact,cwd=resolve_agent_cwd(),project=scope())
+    def config(store,**runtime):
+        return Config(store,discover_cached_models(plugin_data_dir("engomar").parent.parent),supported,redact,cwd=resolve_agent_cwd(),project=scope(),principal_model=runtime.get('model'),principal_effort=runtime.get('reasoning_effort'))
     def command(raw_args,*,session_id="",platform="",**kwargs):
         if platform not in LOCAL: return "EngOmar supports local Hermes sessions only."
         c,s=services()
@@ -46,13 +47,13 @@ def register(ctx):
         if action=="config":
             Evolution(s,supported).revoke(session_id)
             s.session(session_id,project,True)
-            return config(s).overview()
+            return config(s,**kwargs).overview()
         if action=="evolve":
             return "Type Evolve EngOmar as a normal message in an active session to authorize one evolution run."
-        if action=="models": return config(s).models()
-        if action=="agents": return config(s).roster()
+        if action=="models": return config(s,**kwargs).models()
+        if action=="agents": return config(s,**kwargs).roster()
         if action=="status" or not action: return c.command(session_id,"status")
-        if action.startswith("config "): return config(s).handle(project,raw_args.strip()[7:])
+        if action.startswith("config "): return config(s,**kwargs).handle(project,raw_args.strip()[7:])
         return "Usage: /engomar ask|close|config|evolve|status|models|agents"
     def pre_llm_call(session_id="",user_message=None,platform="",parent_session_id=None,**kwargs):
         if parent_session_id or platform not in LOCAL or not session_id: return None
@@ -65,7 +66,7 @@ def register(ctx):
             c.set_active(session_id,False);s.session(session_id,p)
         if isinstance(user_message,str):
             normalized=" ".join(user_message.casefold().split())
-            commands={"ask engomar":"ask","close engomar":"close","config engomar":"config","evolve engomar":"evolve"}
+            commands={"ask engomar":"ask","close engomar":"close","config engomar":"config","config engomat":"config","evolve engomar":"evolve"}
             if normalized=="evolve engomar":
                 if not c.active(session_id): return {"action":"block","message":"Ask EngOmar first."}
                 if not s.proposals(p,"pending"): return {"action":"block","message":"No pending proposals in this project."}
@@ -74,12 +75,12 @@ def register(ctx):
                 evolution.authorize(session_id,p)
                 return {"context":"User explicitly requested Evolve EngOmar. Call engomar_evolve exactly once with no arguments; report its actual receipt. Do not use terminal, install skills, or perform any other self-modification."}
             if normalized in commands:
-                return {"action":"block","message":command(commands[normalized],session_id=session_id,platform=platform)}
+                return {"action":"block","message":command(commands[normalized],session_id=session_id,platform=platform,**kwargs)}
             if s.session_info(session_id).get("configuring"):
                 if normalized in {"done","exit config"}:
                     s.session(session_id,p)
                     return {"action":"block","message":"Config closed. Prior activation state preserved."}
-                return {"action":"block","message":config(s).handle(p,user_message)}
+                return {"action":"block","message":config(s,**kwargs).handle(p,user_message)}
         if not c.active(session_id): return None
         reported_provider=kwargs.get("provider")
         reported_model=kwargs.get("model")
@@ -87,17 +88,14 @@ def register(ctx):
             return {"action":"block","message":"EngOmar preview requires an OpenAI principal. Select an OpenAI model via /model or Close EngOmar."}
         result=c.before_turn(session_id,user_message)
         enabled=[r for r in s.agents().values() if r["enabled"]]
-        disabled=s.disabled_skills()
-        entries=project_catalog(resolve_agent_cwd())
-        project_disabled=s.disabled_project_skills(p)
-        descriptions="; ".join(r["id"]+": "+r["description"]+" (skills "+", ".join([x for x in r["skills"] if x not in disabled]+["project:"+x for x in role_skills(entries,r["id"],project_disabled)])+")" for r in enabled)
-        result["context"]+="\nAvailable roles: "+descriptions+"\nUse native delegate_task with engomar_role and engomar_complexity only when justified; show actual route receipts. Use bundled EngOmar skills via native skill_view (engomar:SKILL_ID) on demand; use only relevant enabled skills. Prefer project-specific rules over generic defaults. Use native skill_view for supporting references. Project skill names are discovery hints, not proof of trust or availability. Load only relevant enabled project skills via native skill_view (plain name), respecting Hermes project trust and scan results. If unavailable, tell the user; do not read raw files to bypass trust or quarantine. Do not copy project skills into EngOmar or modify them. For reusable improvements call engomar_propose; do not change your own installation. Only the user can apply proposals using Evolve. Retrieve learned text skills using engomar_skill. Reuse registered formulas using engomar_calculate; avoid model arithmetic when a validated formula exists."
+        descriptions="; ".join(r.get("name",r["id"])+" ["+r["id"]+"]: "+r["description"] for r in enabled)
+        result["context"]+="\nAvailable agents: "+descriptions+"\nHandle simple requests directly; delegate only justified independent work. Before choosing specialist skills or reusable scripts, query engomar_catalog for the role or scripts. Choose only relevant enabled IDs; use engomar_skills and engomar_scripts on the delegate task if useful. Do not load entire libraries. Use native skill_view for bundled engomar:ID or trusted project IDs and references, engomar_skill for learned text skills. Project rules override generic guidance; do not bypass native trust or quarantine. Use registered formulas with engomar_calculate. Record reusable improvement proposals with engomar_propose; only the user can authorize Evolve. Show actual route receipts, not guessed usage."
         return result
     def pre_tool_call(tool_name="",args=None,session_id="",**kwargs):
         args=args or {}
-        if tool_name not in {"delegate_task","skill_view","engomar_propose","engomar_evolve","engomar_calculate","engomar_skill"}: return None
+        if tool_name not in {"delegate_task","skill_view","engomar_propose","engomar_evolve","engomar_calculate","engomar_skill","engomar_catalog"}: return None
         c,s=services()
-        if tool_name in {"engomar_propose","engomar_evolve","engomar_calculate","engomar_skill"} and not c.active(session_id):
+        if tool_name in {"engomar_propose","engomar_evolve","engomar_calculate","engomar_skill","engomar_catalog"} and not c.active(session_id):
             return {"action":"block","message":"Activate EngOmar first; parent may submit child proposals."}
         if tool_name=="skill_view":
             name=args.get("name",args.get("skill_name",""))
@@ -118,21 +116,26 @@ def register(ctx):
             for t in selected:
                 if not s.agents().get(t["engomar_role"],{}).get("enabled"):
                     return {"action":"block","message":"Unknown or disabled EngOmar role."}
-            if selected and c.active(session_id) and isinstance(args.get("tasks"),list):
-                entries=project_catalog(resolve_agent_cwd())
-                blocked=s.disabled_project_skills(scope())
+            if selected and c.active(session_id):
+                caps=Capabilities(s,resolve_agent_cwd(),scope())
+                available_scripts={r["id"] for r in caps.query("scripts")}
                 changed=[]
                 for task in tasks:
                     role=task["engomar_role"]
-                    names=role_skills(entries,role,blocked)
-                    official=[x for x in s.agents()[role]["skills"] if x not in s.disabled_skills()]
+                    skill_ids=task.get("engomar_skills",[])
+                    script_ids=task.get("engomar_scripts",[])
+                    for ids,allowed in ((skill_ids,set(caps.for_role(role))),(script_ids,available_scripts)):
+                        if not isinstance(ids,list) or len(ids)>12 or any(not isinstance(v,str) or v not in allowed for v in ids):
+                            return {"action":"block","message":"Select only enabled capabilities from engomar_catalog for this task."}
                     copy=dict(task)
-                    if names or official:
-                        prior=copy.get("context") or ""
-                        if not isinstance(prior,str): return {"action":"block","message":"Expected text delegation context."}
-                        copy["context"]=prior+"\nEngOmar bundled skills for your role (load only relevant enabled skills via native skill_view using engomar:ID): "+", ".join(official)+".\nEngOmar project skills for your role (load relevant ones via native skill_view before work; follow repository policies): "+", ".join(names)+". Respect native trust and quarantine; if unavailable, report it rather than reading raw files. Read supporting references through the native skill tool; do not copy private skills outside this project."
+                    prior=copy.get("context") or ""
+                    if not isinstance(prior,str): return {"action":"block","message":"Expected text delegation context."}
+                    agent=caps.agents[role]
+                    copy["context"]=prior+"\nEngOmar agent: "+agent.get("name",role)+". "+agent["description"]+"\nSelected skill IDs: "+(", ".join(skill_ids) or "none")+". Selected formula IDs: "+(", ".join(script_ids) or "none")+". Load only needed selected skills via native skill_view (bundled engomar:ID, trusted project plain ID) or engomar_skill for learned text; use engomar_calculate for selected formulas. Respect approvals and trust checks. Do not load unrelated skill bodies. Report actual results."
                     changed.append(copy)
-                if changed!=tasks: return {"action":"modify","args":{"tasks":changed}}
+                if isinstance(args.get("tasks"),list):
+                    return {"action":"modify","args":{**args,"tasks":changed}}
+                return {"action":"modify","args":changed[0]}
         return None
     def propose(args,session_id="",**kwargs):
         c,s=services()
@@ -196,6 +199,14 @@ def register(ctx):
             if aid in s.disabled_skills(): raise ValueError("Skill disabled")
             return json.dumps({"skill":s.skill_detail(aid)})
         except (ValueError,KeyError) as exc: return json.dumps({"error":str(exc)})
+    def capability_catalog(args,session_id="",**kwargs):
+        c,s=services()
+        if not c.active(session_id): return json.dumps({"error":"EngOmar inactive"})
+        if s.session_info(session_id).get("project")!=scope():
+            return json.dumps({"error":"Project changed; activate again"})
+        try:
+            return json.dumps({"items":Capabilities(s,resolve_agent_cwd(),scope()).query(args["section"],args.get("role"))})
+        except (ValueError,KeyError) as exc: return json.dumps({"error":str(exc)})
     def post_llm_call(session_id="",**kwargs):
         if session_id:
             _,s=services(); Evolution(s,supported).revoke(session_id)
@@ -211,6 +222,7 @@ def register(ctx):
     ctx.register_tool(name="engomar_evolve",toolset="engomar",schema={"name":"engomar_evolve","description":"Run one explicit user-authorized local evolution batch. No arguments.","parameters":{"type":"object","properties":{},"additionalProperties":False}},handler=evolve)
     ctx.register_tool(name="engomar_calculate",toolset="engomar",schema={"name":"engomar_calculate","description":"Execute an approved bounded arithmetic formula. Config show scripts lists IDs.","parameters":{"type":"object","properties":{"id":{"type":"string"},"inputs":{"type":"object","additionalProperties":{"type":"number"}}},"required":["id","inputs"]}},handler=formula)
     ctx.register_tool(name="engomar_skill",toolset="engomar",schema={"name":"engomar_skill","description":"Read a local or official enabled EngOmar text skill by ID.","parameters":{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}},handler=skill)
+    ctx.register_tool(name="engomar_catalog",toolset="engomar",schema={"name":"engomar_catalog","description":"Discover enabled agent, skill or formula metadata without loading bodies. Use role ID to narrow skills.","parameters":{"type":"object","properties":{"section":{"type":"string","enum":["agents","skills","scripts"]},"role":{"type":"string"}},"required":["section"],"additionalProperties":False}},handler=capability_catalog)
     ctx.register_command("engomar",command,description="EngOmar: ask, close, config, evolve, status, models, agents")
     ctx.register_delegation_provider(EngOmarDelegation())
     ctx.register_tool(name="engomar_propose",toolset="engomar",schema={"name":"engomar_propose","description":"Queue a reusable capability improvement during an active EngOmar task. Does not execute it.","parameters":{"type":"object","properties":{"proposal":{"type":"string","description":"Generic improvement, rationale and expected validation. No project secrets."}},"required":["proposal"],"additionalProperties":False}},handler=propose)

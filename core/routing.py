@@ -5,16 +5,20 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PROVIDERS = {"openai", "openai-codex"}
-TIERS = {"quick": 0, "standard": 2, "complex": 3}
+POLICY = json.loads((ROOT / "registry" / "model-policy.json").read_text(encoding="utf-8"))
+TIERS = POLICY["complexity_min_rank"]
 EFFORTS = {"low", "medium", "high", "xhigh", "max", "minimal", "none"}
 MODEL_ID = re.compile(r"^(?:gpt-[0-9][a-zA-Z0-9._-]*|o[134][a-zA-Z0-9._-]*)$")
 
 def roles():
-    return json.loads((ROOT / "registry" / "agents.json").read_text(encoding="utf-8"))
+    agents = json.loads((ROOT / "registry" / "agents.json").read_text(encoding="utf-8"))
+    bindings = json.loads((ROOT / "registry" / "skill-bindings.json").read_text(encoding="utf-8"))
+    # Compatibility view for runtime callers; registry files remain independent.
+    return [{**a, **POLICY["roles"][a["id"]], "skills": list(bindings.get(a["id"], []))} for a in agents]
 
 def family_rank(model):
     name = model.casefold()
-    for i, family in enumerate(("luna", "terra", "sol", "astra")):
+    for i, family in enumerate(POLICY["family_order"]):
         if re.search(r"(?:^|[-.])" + family + r"(?:$|[-.])", name):
             return i
     return None

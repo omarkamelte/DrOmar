@@ -1,0 +1,8 @@
+[
+  {
+    "id": "backup-state",
+    "kind": "maintenance",
+    "path": "scripts/backup_state.py",
+    "description": "Explicit user-run SQLite backup; not dispatched by agents."
+  }
+]

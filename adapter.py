@@ -10,7 +10,9 @@ class EngOmarDelegation(DelegationProvider):
     def task_parameters(self, config):
         # Keep schema stable while the local roster evolves; validate on dispatch.
         return {"engomar_role":{"type":"string","description":"Enabled EngOmar role ID from session guidance."},
-                "engomar_complexity":{"type":"string","enum":["quick","standard","complex"],"description":"Minimum adequate model tier."}}
+                "engomar_complexity":{"type":"string","enum":["quick","standard","complex"],"description":"Minimum adequate model tier."},
+                "engomar_skills":{"type":"array","items":{"type":"string"},"description":"Optional relevant enabled skill IDs discovered via engomar_catalog."},
+                "engomar_scripts":{"type":"array","items":{"type":"string"},"description":"Optional relevant enabled formula IDs discovered via engomar_catalog."}}
     def description(self, config):
         return "For EngOmar tasks use an enabled role ID and minimum adequate complexity; omit role for ordinary Hermes tasks."
     def route_task(self, task, config):

@@ -27,6 +27,7 @@ class UserStore:
             CREATE TABLE IF NOT EXISTS eo_agents (id TEXT PRIMARY KEY, value TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS eo_skills (id TEXT PRIMARY KEY, value TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS eo_disabled_skills (id TEXT PRIMARY KEY);
+            CREATE TABLE IF NOT EXISTS eo_disabled_scripts (id TEXT PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS eo_disabled_project_skills (project TEXT NOT NULL,id TEXT NOT NULL,PRIMARY KEY(project,id));
             CREATE TABLE IF NOT EXISTS eo_session (id TEXT PRIMARY KEY, project TEXT NOT NULL, configuring INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS eo_proposals (id INTEGER PRIMARY KEY, project TEXT NOT NULL, origin TEXT NOT NULL, text TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'pending', created REAL NOT NULL, note TEXT NOT NULL DEFAULT '');
@@ -105,6 +106,14 @@ class UserStore:
             else:
                 db.execute("INSERT OR IGNORE INTO eo_disabled_skills VALUES (?)",(sid,))
             self.audit(db,"user skill override: "+sid)
+    def disabled_scripts(self):
+        with self.db() as db:
+            return {r[0] for r in db.execute("SELECT id FROM eo_disabled_scripts")}
+    def set_script(self,sid,enabled):
+        with self.db() as db:
+            if enabled: db.execute("DELETE FROM eo_disabled_scripts WHERE id=?",(sid,))
+            else: db.execute("INSERT OR IGNORE INTO eo_disabled_scripts VALUES (?)",(sid,))
+            self.audit(db,"user script preference changed")
     def disabled_project_skills(self,project):
         with self.db() as db:
             return {r[0] for r in db.execute("SELECT id FROM eo_disabled_project_skills WHERE project=?",(project,))}

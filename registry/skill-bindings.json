@@ -1,0 +1,87 @@
+{
+  "principal-engineer": [
+    "engineering-workflow",
+    "architecture-governance",
+    "principal-engineering",
+    "solution-architect",
+    "architecture-reviewer",
+    "improve-codebase-architecture"
+  ],
+  "architect": [
+    "engineering-workflow",
+    "architecture-governance",
+    "solution-architect",
+    "improve-codebase-architecture",
+    "architecture-reviewer"
+  ],
+  "developer": [
+    "engineering-workflow",
+    "principal-engineering",
+    "improve-codebase-architecture"
+  ],
+  "backend": [
+    "engineering-workflow",
+    "principal-engineering",
+    "solution-architect",
+    "improve-codebase-architecture"
+  ],
+  "frontend": [
+    "engineering-workflow",
+    "principal-engineering",
+    "motion-designer",
+    "seo-audit"
+  ],
+  "ux": [
+    "engineering-workflow",
+    "motion-designer",
+    "seo-audit"
+  ],
+  "qa": [
+    "validation",
+    "motion-designer",
+    "architecture-reviewer"
+  ],
+  "security": [
+    "validation",
+    "architecture-governance",
+    "principal-engineering",
+    "architecture-reviewer"
+  ],
+  "reviewer": [
+    "validation",
+    "architecture-reviewer",
+    "principal-engineering",
+    "improve-codebase-architecture",
+    "motion-designer",
+    "seo-audit"
+  ],
+  "devops": [
+    "validation",
+    "principal-engineering",
+    "architecture-reviewer"
+  ],
+  "researcher": [
+    "research",
+    "seo-audit"
+  ],
+  "data-scientist": [
+    "validation"
+  ],
+  "capability-developer": [
+    "engineering-workflow",
+    "principal-engineering",
+    "improve-codebase-architecture"
+  ],
+  "skill-researcher": [
+    "research"
+  ],
+  "reader": [
+    "research"
+  ],
+  "web-searcher": [
+    "research"
+  ],
+  "tool-operator": [
+    "validation"
+  ]
+}

@@ -1,190 +1,104 @@
 [
   {
     "id": "principal-engineer",
+    "name": "Omar",
     "description": "Own the plan, integration and acceptance.",
-    "tier": "standard",
-    "skills": [
-      "engineering-workflow",
-      "architecture-governance",
-      "principal-engineering",
-      "solution-architect",
-      "architecture-reviewer",
-      "improve-codebase-architecture"
-    ],
-    "enabled": true,
-    "reasoning": "low",
-    "model": "auto"
+    "enabled": true
   },
   {
     "id": "architect",
+    "name": "Architect",
     "description": "Design architecture, interfaces and scalability.",
-    "tier": "complex",
-    "skills": [
-      "engineering-workflow",
-      "architecture-governance",
-      "solution-architect",
-      "improve-codebase-architecture",
-      "architecture-reviewer"
-    ],
-    "enabled": true,
-    "reasoning": "low",
-    "model": "auto"
+    "enabled": true
   },
   {
     "id": "developer",
+    "name": "Developer",
     "description": "Implement focused code changes and tests.",
-    "tier": "standard",
-    "skills": [
-      "engineering-workflow",
-      "principal-engineering",
-      "improve-codebase-architecture"
-    ],
-    "enabled": true,
-    "reasoning": "low",
-    "model": "auto"
+    "enabled": true
   },
   {
     "id": "backend",
+    "name": "BackendDeveloper",
     "description": "Backend, APIs and database implementation.",
-    "tier": "standard",
-    "skills": [
-      "engineering-workflow",
-      "principal-engineering",
-      "solution-architect",
-      "improve-codebase-architecture"
-    ],
-    "enabled": true,
-    "reasoning": "low",
-    "model": "auto"
+    "enabled": true
   },
   {
     "id": "frontend",
+    "name": "FrontendDeveloper",
     "description": "Frontend implementation and accessibility.",
-    "tier": "standard",
-    "skills": [
-      "engineering-workflow",
-      "principal-engineering",
-      "motion-designer",
-      "seo-audit"
-    ],
-    "enabled": true,
-    "reasoning": "low",
-    "model": "auto"
+    "enabled": true
   },
   {
     "id": "ux",
+    "name": "UXDesigner",
     "description": "UX review and user journeys.",
-    "tier": "standard",
-    "skills": [
-      "engineering-workflow",
-      "motion-designer",
-      "seo-audit"
-    ],
-    "enabled": true,
-    "reasoning": "low",
-    "model": "auto"
+    "enabled": true
   },
   {
     "id": "qa",
+    "name": "Tester",
     "description": "Execute tests and reproduce failures.",
-    "tier": "standard",
-    "skills": [
-      "validation",
-      "motion-designer",
-      "architecture-reviewer"
-    ],
-    "enabled": true,
-    "reasoning": "low",
-    "model": "auto"
+    "enabled": true
   },
   {
     "id": "security",
+    "name": "SecurityEngineer",
     "description": "Threat model and independently review security.",
-    "tier": "complex",
-    "skills": [
-      "validation",
-      "architecture-governance",
-      "principal-engineering",
-      "architecture-reviewer"
-    ],
-    "enabled": true,
-    "reasoning": "low",
-    "model": "auto"
+    "enabled": true
   },
   {
     "id": "reviewer",
+    "name": "Reviewer",
     "description": "Review correctness and regressions independently.",
-    "tier": "complex",
-    "skills": [
-      "validation",
-      "architecture-reviewer",
-      "principal-engineering",
-      "improve-codebase-architecture",
-      "motion-designer",
-      "seo-audit"
-    ],
-    "enabled": true,
-    "reasoning": "low",
-    "model": "auto"
+    "enabled": true
   },
   {
     "id": "devops",
+    "name": "DevOpsEngineer",
     "description": "Build, deploy and monitor within user authority.",
-    "tier": "standard",
-    "skills": [
-      "validation",
-      "principal-engineering",
-      "architecture-reviewer"
-    ],
-    "enabled": true,
-    "reasoning": "low",
-    "model": "auto"
+    "enabled": true
   },
   {
     "id": "researcher",
+    "name": "Researcher",
     "description": "Find and cite relevant evidence.",
-    "tier": "quick",
-    "skills": [
-      "research",
-      "seo-audit"
-    ],
-    "enabled": true,
-    "reasoning": "low",
-    "model": "auto"
+    "enabled": true
   },
   {
     "id": "data-scientist",
+    "name": "DataScientist",
     "description": "Reproducible statistics and mathematical reasoning.",
-    "tier": "standard",
-    "skills": [
-      "validation"
-    ],
-    "enabled": true,
-    "reasoning": "low",
-    "model": "auto"
+    "enabled": true
   },
   {
     "id": "capability-developer",
+    "name": "CapabilityDeveloper",
     "description": "Propose and build reusable capabilities.",
-    "tier": "standard",
-    "skills": [
-      "engineering-workflow",
-      "principal-engineering",
-      "improve-codebase-architecture"
-    ],
-    "enabled": true,
-    "reasoning": "low",
-    "model": "auto"
+    "enabled": true
   },
   {
     "id": "skill-researcher",
+    "name": "SkillResearcher",
     "description": "Find skills; check provenance, license and trust.",
-    "tier": "quick",
-    "skills": [
-      "research"
-    ],
-    "enabled": true,
-    "reasoning": "low",
-    "model": "auto"
+    "enabled": true
+  },
+  {
+    "id": "reader",
+    "name": "Reader",
+    "description": "Read local documents and code; extract facts and concise evidence without edits.",
+    "enabled": true
+  },
+  {
+    "id": "web-searcher",
+    "name": "WebSearcher",
+    "description": "Find public web sources and return compact citations; no installation or account actions.",
+    "enabled": true
+  },
+  {
+    "id": "tool-operator",
+    "name": "ToolOperator",
+    "description": "Run necessary approved deterministic tools and scripts; return actual receipts without inventing results.",
+    "enabled": true
   }
 ]

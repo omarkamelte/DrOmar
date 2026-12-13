@@ -2,7 +2,9 @@
 import re
 from .routing import EFFORTS
 from .evolution import Evolution
-from .project_skills import catalog, read_skill, role_skills
+from .project_skills import catalog, read_skill
+from .capabilities import Capabilities
+from .dashboard import Dashboard
 
 HELP = """Config commands (case insensitive):
 confirm models openai-codex MODEL_ID MODEL_ID
@@ -13,7 +15,8 @@ disable skill validation / enable skill validation
 show agents / show models / show skills / show skill validation
 show skill project:SKILL_ID / disable skill project:SKILL_ID / enable skill project:SKILL_ID
 propose add a SQL Server specialist
-show proposals / show metrics / show scripts
+show proposals / show metrics / show scripts / show script SCRIPT_ID
+disable script FORMULA_ID / enable script FORMULA_ID
 rollback evolution REVISION
 remember a project note
 show memory
@@ -21,46 +24,52 @@ done (leave Config)
 Agent IDs appear in the roster. Use /model and /reasoning low for the principal's actual runtime model/effort. New capabilities are proposals, not installed by Config."""
 
 class Config:
-    def __init__(self, store, advertised=None, supported=None, redact=None, cwd=None, project=None):
+    def __init__(self, store, advertised=None, supported=None, redact=None, cwd=None, project=None, principal_model=None, principal_effort=None):
         self.s=store
         self.cwd=cwd
         self.project=project
         self.advertised=advertised or {}
         self.supported=supported or (lambda provider,model:None)
         self.redact=redact or (lambda x:x)
+        self.principal_model=principal_model
+        self.principal_effort=principal_effort
     def project_entries(self):
         return catalog(self.cwd) if self.cwd is not None else {}
+    def capabilities(self):
+        return Capabilities(self.s,self.cwd,self.project)
+    def dashboard(self):
+        return Dashboard(self.capabilities(),self.s.catalog(),self.advertised,self.supported,self.principal_model,self.principal_effort)
     def roster(self):
-        locked=self.s.overrides()
-        entries=self.project_entries(); disabled=self.s.disabled_project_skills(self.project) if self.project else set()
-        official_disabled=self.s.disabled_skills()
-        return "\n".join(f"{r['id']} | {'enabled' if r['enabled'] else 'disabled'} | {r.get('model','auto')} | {r['reasoning']} | skills: {', '.join([x for x in r['skills'] if x not in official_disabled]+['project:'+x for x in role_skills(entries,r['id'],disabled)])} | {'user override' if r['id'] in locked else 'default'}" for r in self.s.agents().values())
+        return self.dashboard().agents(detail=True)
     def models(self):
-        cat=self.s.catalog()
-        result=["Confirmed by user: "+repr(cat),"Hermes picker cache (advertised, may be stale): "+repr(self.advertised)]
-        for model in cat.get("models",[]):
-            levels=self.supported(cat["provider"],model)
-            result.append(model+": "+(", ".join(levels) if levels else "reasoning levels unknown; verify using /reasoning"))
-        return "\n".join(result)
+        return self.dashboard().models()
     def skills(self):
-        disabled=self.s.disabled_skills()
-        rows=[f"{sid} | {'disabled' if sid in disabled else 'enabled'}" for sid in self.s.skill_ids()]
-        project_disabled=self.s.disabled_project_skills(self.project) if self.project else set()
-        rows.extend(f"project:{name} | {'disabled' if name in project_disabled else 'enabled'} | discovered (native trust/scan required) | roles: {', '.join(entry['roles'])}" for name,entry in self.project_entries().items())
-        return "\n".join(rows)
+        return self.dashboard().skills()
     def overview(self):
-        return "Config EngOmar\n\nAgents:\n"+self.roster()+"\n\nModels:\n"+self.models()+"\n\nSkills:\n"+self.skills()+"\n\n"+HELP
+        pending=len(self.s.proposals(self.project,"pending")) if self.project else 0
+        return self.dashboard().overview(pending,HELP)
     def handle(self, project, raw):
         text=raw.strip()
         lower=text.casefold()
         try:
-            if lower in {"help","config engomar"}: return self.overview()
+            if lower in {"help","config engomar","config engomat"}: return self.overview()
             if lower=="show agents": return self.roster()
             if lower=="show models": return self.models()
             if lower=="show skills": return self.skills()
             if lower=="show proposals": return repr(self.s.proposals(project))
             if lower=="show metrics": return repr(self.s.metrics(project))
-            if lower=="show scripts": return repr({k:v["description"] for k,v in Evolution(self.s).scripts().items()})
+            if lower=="show scripts": return self.dashboard().scripts()
+            if lower.startswith("show script "):
+                aid=lower[12:].strip()
+                row=next((x for x in self.capabilities().scripts() if x["id"]==aid),None)
+                if not row: raise ValueError("Unknown script")
+                return "\n".join(f"{k}: {v}" for k,v in row.items())
+            script_match=re.fullmatch(r"(enable|disable) script ([a-z0-9-]+)",lower)
+            if script_match:
+                action,aid=script_match.groups()
+                if aid not in Evolution(self.s).scripts(): raise ValueError("Only registered formulas can be toggled; maintenance scripts are manual.")
+                self.s.set_script(aid,action=="enable")
+                return f"script {aid} {'enabled' if action=='enable' else 'disabled'}. User choice saved."
             if lower.startswith("rollback evolution "):
                 revision=int(lower.split()[-1]); Evolution(self.s).rollback(revision)
                 return "Local revision rolled back."

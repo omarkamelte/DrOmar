@@ -1,0 +1,80 @@
+"""Dependency-free terminal display. No inference calls or terminal control escapes."""
+from textwrap import wrap
+from .routing import route
+from .session import VERSION
+
+def cell(value):
+    return "".join(c if c.isprintable() else " " for c in str(value))
+
+def table(headers,rows,widths):
+    # ASCII grid is safe for Hermes CLI/TUI and redirected output.
+    edge="+"+"+".join("-"*(n+2) for n in widths)+"+"
+    def render(row):
+        cols=[wrap(cell(v),width=n,break_long_words=True,break_on_hyphens=False) or [""] for v,n in zip(row,widths)]
+        return ["| "+" | ".join((c[i] if i<len(c) else "").ljust(n) for c,n in zip(cols,widths))+" |" for i in range(max(map(len,cols)))]
+    lines=[edge,*render(headers),edge]
+    for row in rows:
+        lines.extend(render(row))
+    return "\n".join([*lines,edge])
+
+class Dashboard:
+    def __init__(self,capabilities,catalog,advertised,supported,principal_model=None,principal_effort=None):
+        self.c=capabilities
+        self.catalog=catalog
+        self.advertised=advertised
+        self.supported=supported
+        self.principal_model=principal_model
+        self.principal_effort=principal_effort
+    def agents(self,detail=False):
+        rows=[]
+        for a in self.c.agents.values():
+            aid=a["id"]; enabled=a["enabled"]
+            state="ON" if enabled else "OFF"
+            effort=a["reasoning"]
+            if aid=="principal-engineer":
+                model=self.principal_model or "Hermes /model"
+                effort=self.principal_effort or "Hermes"
+                mode="runtime"
+            elif not enabled:
+                model="--";mode="disabled"
+            else:
+                mode="auto" if a.get("model","auto")=="auto" else "pinned"
+                try:
+                    r=route(a,a["tier"],self.catalog.get("provider"),self.catalog.get("models",[]))
+                    model=r["model"]
+                except ValueError:
+                    model="not resolved"
+            skills=self.c.for_role(aid)
+            rows.append((aid,state,model,effort,mode,len(skills)))
+        result=table(("Agent","State","Model / default route","Think","Mode","Skills"),rows,(20,5,23,8,8,6))
+        if detail:
+            result+="\n\nSkill references (loaded only on demand):\n"+"\n".join(a+": "+(", ".join(self.c.for_role(a)) or "--") for a in self.c.agents)
+        return result
+    def skills(self):
+        rows=[(x["id"],"ON" if x["enabled"] else "OFF",x["source"],len(x["roles"])) for x in self.c.skills()]
+        return table(("Skill","State","Source","Roles"),rows,(38,5,25,5))
+    def scripts(self):
+        rows=[(x["id"],x["kind"],x["source"],"ON" if x["enabled"] else "OFF",x["access"]) for x in self.c.scripts()]
+        return table(("Script","Kind","Source","State","Access"),rows,(25,12,10,5,20))
+    def models(self):
+        confirmed=self.catalog.get("provider")
+        rows=[]
+        for p in sorted(set(self.advertised)|({confirmed} if confirmed else set())):
+            selected=set(self.catalog.get("models",[])) if p==confirmed else set()
+            for m in sorted(selected|set(self.advertised.get(p,[]))):
+                levels=self.supported(p,m)
+                rows.append((p,m,"confirmed" if m in selected else "advertised",", ".join(levels) if levels else "unknown"))
+        result=table(("Provider","Model","Availability","Thinking levels"),rows,(15,26,12,24)) if rows else "No confirmed or advertised OpenAI catalog. Use /model then confirm models."
+        return result+"\nAdvertised is not verified entitlement. Auto routes are predictions, not usage receipts."
+    def overview(self,pending,help_text):
+        agents=list(self.c.agents.values());skills=self.c.skills();scripts=self.c.scripts()
+        return "\n".join([
+            "="*78,"  ENGOMAR  |  CONFIGURATION CENTER  |  v"+VERSION,"="*78,
+            f"  Agents {sum(a['enabled'] for a in agents)}/{len(agents)} ON   |   Skills {sum(x['enabled'] for x in skills)}/{len(skills)} ON   |   Scripts {len(scripts)}   |   Pending {pending}",
+            "  OpenAI only  |  on-demand skills  |  local configuration","",
+            "01  AGENTS & MODEL ROUTING",self.agents(),
+            "", "02  SKILL LIBRARY",self.skills(),
+            "", "03  SCRIPT LIBRARY",self.scripts(),
+            "", "04  AVAILABLE MODELS",self.models(),
+            "", "05  COMMANDS",help_text,"="*78
+        ])
