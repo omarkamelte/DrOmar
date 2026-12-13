@@ -3,7 +3,7 @@ import json
 from .policy import policy
 from .evidence import Evidence
 from .development import Development
-from ..mission import frame,clean
+from ..ui.reports import report as frame, clean
 
 def plan(store,project):
     p=policy(store);e=Evidence(store);d=Development(store)
@@ -21,7 +21,7 @@ def plan(store,project):
         link=links.get(r["id"])
         evidence=f" | Evidence: {counts.get(link,0)} observations" if link else " | User/agent suggestion; unverified"
         if r["id"] in targets:evidence=" | "+", ".join(targets[r["id"]])
-        lines.append(f"💡 P{r['id']:02d} [{state}]{evidence}")
+        lines.append(f"P{r['id']:02d} [{state}]{evidence}")
         lines.append("  "+clean(r["text"],300))
         if r["note"]: lines.append("  "+clean(r["note"],180))
     if not rows: lines.append("No proposals yet. Passive observation uses no model calls.")

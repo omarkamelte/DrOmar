@@ -1,0 +1,114 @@
+test_activity_notice_deduplicates_and_usage_is_on_demand (test_adapter_contract.ContractTests.test_activity_notice_deduplicates_and_usage_is_on_demand) ... ok
+test_assisted_opt_in_and_off (test_adapter_contract.ContractTests.test_assisted_opt_in_and_off) ... ok
+test_bundled_skills_in_child_context (test_adapter_contract.ContractTests.test_bundled_skills_in_child_context) ... ok
+test_config_and_delegation (test_adapter_contract.ContractTests.test_config_and_delegation) ... ok
+test_config_dashboard_no_model_calls (test_adapter_contract.ContractTests.test_config_dashboard_no_model_calls) ... ok
+test_easy_config_and_guarded_ai_fallback (test_adapter_contract.ContractTests.test_easy_config_and_guarded_ai_fallback) ... ok
+test_evolution_authorization_and_reuse (test_adapter_contract.ContractTests.test_evolution_authorization_and_reuse) ... ok
+test_lifecycle (test_adapter_contract.ContractTests.test_lifecycle) ... ok
+test_mission_notice (test_adapter_contract.ContractTests.test_mission_notice) ... ok
+test_one_plan_then_real_async_summary (test_adapter_contract.ContractTests.test_one_plan_then_real_async_summary) ... ok
+test_passive_failure_proposal_no_model_calls (test_adapter_contract.ContractTests.test_passive_failure_proposal_no_model_calls) ... ok
+test_performance_commands_persist_no_extra_calls (test_adapter_contract.ContractTests.test_performance_commands_persist_no_extra_calls) ... ok
+test_plan_read_only (test_adapter_contract.ContractTests.test_plan_read_only) ... ok
+test_project_skills_child_context_and_no_raw_model_access (test_adapter_contract.ContractTests.test_project_skills_child_context_and_no_raw_model_access) ... ok
+test_real_change_only_and_missing_metrics (test_adapter_contract.ContractTests.test_real_change_only_and_missing_metrics) ... ok
+test_legacy_participant_tuple_still_renders (test_agent_receipts.AgentReceipts.test_legacy_participant_tuple_still_renders) ... ok
+test_live_agent_metrics_are_deduplicated_and_observed (test_agent_receipts.AgentReceipts.test_live_agent_metrics_are_deduplicated_and_observed) ... ok
+test_persisted_agent_metrics_use_task_duration_not_api_duration (test_agent_receipts.AgentReceipts.test_persisted_agent_metrics_use_task_duration_not_api_duration) ... ok
+test_cached_codex_default (test_auto_catalog.AutoCatalogTests.test_cached_codex_default) ... ok
+test_confirmed_choices_win (test_auto_catalog.AutoCatalogTests.test_confirmed_choices_win) ... ok
+test_no_automatic_paid_api (test_auto_catalog.AutoCatalogTests.test_no_automatic_paid_api) ... ok
+test_config_access_and_disable (test_bundled_skills.BundledSkillsTests.test_config_access_and_disable) ... ok
+test_manifest_declarations (test_bundled_skills.BundledSkillsTests.test_manifest_declarations) ... ok
+test_registry_and_files (test_bundled_skills.BundledSkillsTests.test_registry_and_files) ... ok
+test_dashboard_does_not_read_skill_bodies (test_decoupling.DecouplingTests.test_dashboard_does_not_read_skill_bodies) ... ok
+test_independent_registries (test_decoupling.DecouplingTests.test_independent_registries) ... ok
+test_agent_low_and_project_scope (test_evolution.EvolutionTests.test_agent_low_and_project_scope) ... ok
+test_builtins (test_evolution.EvolutionTests.test_builtins) ... ok
+test_formula_and_rollback (test_evolution.EvolutionTests.test_formula_and_rollback) ... ok
+test_grant_once (test_evolution.EvolutionTests.test_grant_once) ... ok
+test_reject_unsafe_and_bad_tests (test_evolution.EvolutionTests.test_reject_unsafe_and_bad_tests) ... ok
+test_reviewer_refusal (test_evolution.EvolutionTests.test_reviewer_refusal) ... ok
+test_user_pin_not_changed (test_evolution.EvolutionTests.test_user_pin_not_changed) ... ok
+test_hermes_canonical_input_excludes_cache_before_normalization (test_execution_receipt.ExecutionReceiptTests.test_hermes_canonical_input_excludes_cache_before_normalization) ... ok
+test_missing_cache_is_not_uncached (test_execution_receipt.ExecutionReceiptTests.test_missing_cache_is_not_uncached) ... ok
+test_openai_details_are_subsets_and_summary_is_once (test_execution_receipt.ExecutionReceiptTests.test_openai_details_are_subsets_and_summary_is_once) ... ok
+test_budget_stop_and_missing_usage (test_improvement.ImprovementTests.test_budget_stop_and_missing_usage) ... ok
+test_draft_and_approval (test_improvement.ImprovementTests.test_draft_and_approval) ... ok
+test_guardrails (test_improvement.ImprovementTests.test_guardrails) ... ok
+test_parse (test_improvement.ImprovementTests.test_parse) ... ok
+test_passive_and_deduplication (test_improvement.ImprovementTests.test_passive_and_deduplication) ... ok
+test_performance_observations_and_feedback (test_improvement.ImprovementTests.test_performance_observations_and_feedback) ... ok
+test_fresh_install_and_old_command_alias (test_migration.MigrationTests.test_fresh_install_and_old_command_alias) ... ok
+test_legacy_copy_and_no_overwrite (test_migration.MigrationTests.test_legacy_copy_and_no_overwrite) ... ok
+test_ambiguous_child_never_guessed (test_mission.MissionTests.test_ambiguous_child_never_guessed) ... ok
+test_async_missions_are_not_merged_without_correlation (test_mission.MissionTests.test_async_missions_are_not_merged_without_correlation) ... ok
+test_duplicate_goal_and_real_second_execution (test_mission.MissionTests.test_duplicate_goal_and_real_second_execution) ... ok
+test_missing_child_receipt_is_not_a_zero_or_infinite_wait (test_mission.MissionTests.test_missing_child_receipt_is_not_a_zero_or_infinite_wait) ... ok
+test_rejected_dispatch_not_counted_as_executed (test_mission.MissionTests.test_rejected_dispatch_not_counted_as_executed) ... ok
+test_no_plugin_notices_during_native_execution_or_finalization (test_native_execution.NativeExecutionTests.test_no_plugin_notices_during_native_execution_or_finalization) ... ok
+test_principal_integrates_tester_evidence_without_duplicate_execution (test_native_execution.NativeExecutionTests.test_principal_integrates_tester_evidence_without_duplicate_execution) ... ok
+test_task_effort_and_native_specialist_label (test_native_execution.NativeExecutionTests.test_task_effort_and_native_specialist_label) ... ok
+test_tester_gets_execution_and_evidence_contract_without_tool_override (test_native_execution.NativeExecutionTests.test_tester_gets_execution_and_evidence_contract_without_tool_override) ... ok
+test_automatic_suggestions_and_off (test_performance.PerformanceTests.test_automatic_suggestions_and_off) ... ok
+test_aux_and_partial (test_performance.PerformanceTests.test_aux_and_partial) ... ok
+test_icons_and_palette (test_performance.PerformanceTests.test_icons_and_palette) ... ok
+test_usage_feedback_aliases (test_performance.PerformanceTests.test_usage_feedback_aliases) ... ok
+test_debug_does_not_echo_arbitrary_payloads (test_progress.ProgressTests.test_debug_does_not_echo_arbitrary_payloads) ... ok
+test_detailed_displays_tool_but_not_command (test_progress.ProgressTests.test_detailed_displays_tool_but_not_command) ... ok
+test_normal_never_exposes_arguments (test_progress.ProgressTests.test_normal_never_exposes_arguments) ... ok
+test_config_and_project_disable (test_project_skills.ProjectSkillsTests.test_config_and_project_disable) ... ok
+test_discovery_scope_and_roles (test_project_skills.ProjectSkillsTests.test_discovery_scope_and_roles) ... ok
+test_invalid_metadata (test_project_skills.ProjectSkillsTests.test_invalid_metadata) ... ok
+test_default_reports_and_details (test_report_layouts.ReportLayouts.test_default_reports_and_details) ... ok
+test_unlinked_agent_does_not_count_as_participation (test_report_layouts.ReportLayouts.test_unlinked_agent_does_not_count_as_participation) ... ok
+test_all_low (test_routing.RoutingTests.test_all_low) ... ok
+test_cache (test_routing.RoutingTests.test_cache) ... ok
+test_cost_tiers (test_routing.RoutingTests.test_cost_tiers) ... ok
+test_reject_external_and_invalid (test_routing.RoutingTests.test_reject_external_and_invalid) ... ok
+test_single_confirmed_model (test_routing.RoutingTests.test_single_confirmed_model) ... ok
+test_activation_and_close (test_session.SessionTests.test_activation_and_close) ... ok
+test_missing_session (test_session.SessionTests.test_missing_session) ... ok
+test_not_a_command (test_session.SessionTests.test_not_a_command) ... ok
+test_restart_and_idempotency (test_session.SessionTests.test_restart_and_idempotency) ... ok
+test_unimplemented_commands_are_explicit (test_session.SessionTests.test_unimplemented_commands_are_explicit) ... ok
+test_shortcuts_and_numbers (test_simple_config.SimpleConfigTests.test_shortcuts_and_numbers) ... ok
+test_typos_and_metadata (test_simple_config.SimpleConfigTests.test_typos_and_metadata) ... ok
+test_catalog_and_override (test_store.StoreTests.test_catalog_and_override) ... ok
+test_disable_skill (test_store.StoreTests.test_disable_skill) ... ok
+test_metric_idempotent (test_store.StoreTests.test_metric_idempotent) ... ok
+test_proposal_memory_scope (test_store.StoreTests.test_proposal_memory_scope) ... ok
+test_reject_invalid_changes (test_store.StoreTests.test_reject_invalid_changes) ... ok
+
+----------------------------------------------------------------------
+Ran 82 tests in 14.558s
+
+OK
+Mission usage #1
+Model calls: 2 observed | Duration: 0.04s
+Total: 180 tokens (100%)
+Total input: 150 (83.3%) | Cached input: 10 (observed 5.6%) | Uncached input: 90 (observed 50.0%) | Output: 30 (16.7%)
+Usage coverage: 2/2 calls measured for totals; some token categories may be incomplete.
+DrOmar: gpt-6.3-astra (effort low) | Model calls: 1 observed | Duration: 0.04s | Total: 60 tokens (100%) | Total input: 50 (83.3%) | Cached input: not reported | Uncached input: not reported | Output: 10 (16.7%) | 1/1 calls measured for totals; some token categories may be incomplete.
+Reader: gpt-6.1-terra (effort low) | Model calls: 1 observed | Duration: 0.00s | Total: 120 tokens (100%) | Total input: 100 (83.3%) | Cached input: 10 (8.3%) | Uncached input: 90 (75.0%) | Output: 20 (16.7%)
+Satisfaction: not rated | Feedback: 0/1
+Details: usage #1 calls
+Historical agent performance
+Model calls: 2 observed | Mean task duration: 0.02s
+Total: 180 tokens (100%)
+Total input: 150 (83.3%) | Cached input: 10 (observed 5.6%) | Uncached input: 90 (observed 50.0%) | Output: 30 (16.7%)
+Usage coverage: 2/2 calls measured for totals; some token categories may be incomplete.
+DrOmar: gpt-6.3-astra (effort low) | Model calls: 1 observed | Duration: 0.04s | Total: 60 tokens (100%) | Total input: 50 (83.3%) | Cached input: not reported | Uncached input: not reported | Output: 10 (16.7%) | 1/1 calls measured for totals; some token categories may be incomplete. | Satisfaction: not rated | Feedback: 0/1
+Reader: gpt-6.1-terra (effort low) | Model calls: 1 observed | Duration: 0.00s | Total: 120 tokens (100%) | Total input: 100 (83.3%) | Cached input: 10 (8.3%) | Uncached input: 90 (75.0%) | Output: 20 (16.7%) | Satisfaction: 100.0% | Feedback: 1/1
+Details: agent perf NAME | agent perf details
+Historical usage
+Model calls: 2 observed | Mean run duration: 0.04s
+Total: 180 tokens (100%)
+Total input: 150 (83.3%) | Cached input: 10 (observed 5.6%) | Uncached input: 90 (observed 50.0%) | Output: 30 (16.7%)
+Usage coverage: 2/2 calls measured for totals; some token categories may be incomplete.
+DrOmar: gpt-6.3-astra (effort low) | Model calls: 1 observed | Duration: 0.04s | Total: 60 tokens (100%) | Total input: 50 (83.3%) | Cached input: not reported | Uncached input: not reported | Output: 10 (16.7%) | 1/1 calls measured for totals; some token categories may be incomplete.
+Reader: gpt-6.1-terra (effort low) | Model calls: 1 observed | Duration: 0.00s | Total: 120 tokens (100%) | Total input: 100 (83.3%) | Cached input: 10 (8.3%) | Uncached input: 90 (75.0%) | Output: 20 (16.7%)
+Satisfaction: not rated | Feedback: 0/1
+Details: usage all details
+warning: in the working copy of 'core/ui/reports.py', LF will be replaced by CRLF the next time Git touches it

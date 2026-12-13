@@ -5,8 +5,7 @@ from .ledger import Ledger
 from .aliases import resolve_agent,rename
 from .metrics import RATINGS,agent_report,skill_report,usage_report,suggestions
 from .analyzer import analyze
-from ..ui.panels import frame
-from ..ui.icons import ICONS
+from ..ui.reports import report
 
 def handle(store,project,session,raw,redact=lambda x:x,project_skills=()):
     text=raw.strip()
@@ -44,13 +43,13 @@ def handle(store,project,session,raw,redact=lambda x:x,project_skills=()):
                 else:kind,target="agent",aid(tail[0]);tail=tail[1:]
             mid=ledger.vote(project,session,kind,target,RATINGS[cmd],redact(" ".join(tail)),mid)
             n=analyze(store,project)
-            return frame("Feedback",[f"{ICONS[cmd]} {cmd} | {kind} {target} | Mission #{mid}","Vote saved (one per target per mission)."+(f" 💡 {n} new suggestions" if n else "")])
+            return report("Feedback",[f"{cmd} | {kind} {target} | Mission #{mid}","Vote saved (one per target per mission)."+(f" {n} new suggestions" if n else "")])
         if cmd=="rename":
             if len(words) not in {3,4} or len(words)==4 and words[2].casefold()!="to":raise ValueError("Use rename Reader Ali")
-            k=aid(words[1]);rename(store,k,words[-1]);return f"✅ {k} → {words[-1]} | history preserved"
+            k=aid(words[1]);rename(store,k,words[-1]);return f"{k} → {words[-1]} | history preserved"
         if cmd=="resetname":
             if len(words)!=2:raise ValueError("Use resetname Ali")
-            k=aid(words[1]);rename(store,k);return f"✅ Original name restored: {k}"
+            k=aid(words[1]);rename(store,k);return f"Original name restored: {k}"
         if cmd=="suggest":
             if len(words)<3:raise ValueError("Use suggest NAME description or suggest skill NAME description")
             if words[1].casefold()=="skill":
@@ -58,22 +57,24 @@ def handle(store,project,session,raw,redact=lambda x:x,project_skills=()):
                 kind,target,start="skill",skill(words[2]),3
             else:kind,target,start="agent",aid(words[1]),2
             p,_=ledger.suggest(project,kind,target,redact(" ".join(words[start:])))
-            return f"💡 P{p:02d} saved | {kind} {target} | Evolve-Plan DrOmar"
+            return f"P{p:02d} saved | {kind} {target} | Evolve-Plan DrOmar"
         if cmd=="suggestions":
             kind=target=None
             if len(words)==3 and words[1].casefold()=="skill":kind,target="skill",skill(words[2])
             elif len(words)==2:kind,target="agent",aid(words[1])
             elif len(words)!=1:raise ValueError("Use suggestions [NAME] or suggestions skill NAME")
-            return frame("Suggestions",suggestions(store,project,kind,target) or ["No linked suggestions."])
+            return report("Suggestions",suggestions(store,project,kind,target) or ["No linked suggestions."])
+        detail=len(words)>1 and words[-1].casefold()=="details"
+        if detail:words=words[:-1]
         if cmd=="usage":
-            if len(words)==2 and words[1].casefold()=="all":return usage_report(store,project)
+            if len(words)==2 and words[1].casefold()=="all":return usage_report(store,project,detail=detail)
             show_calls=len(words)==3 and words[2].casefold()=="calls"
             if len(words)>2 and not show_calls:raise ValueError("Use usage, usage #ID calls or usage all")
             mid=int(words[1][1:]) if len(words)>=2 and re.fullmatch(r"#\d+",words[1]) else None
             if len(words)>=2 and mid is None:raise ValueError("Use usage #ID or usage all")
             selected=ledger.find(project,mid) if mid is not None else ledger.latest(project,session)
-            return usage_report(store,project,selected["id"],show_calls)
+            return usage_report(store,project,selected["id"],show_calls,detail)
         if len(words)>3:raise ValueError("Use agent perf [NAME] or skill perf [NAME]")
-        return agent_report(store,project,aid(words[2]) if len(words)==3 else None) if cmd in {"agent","agents"} else skill_report(store,project,ids,skill(words[2]) if len(words)==3 else None)
-    except (ValueError,KeyError) as exc:return "⚠ "+str(exc)
-    except sqlite3.IntegrityError:return "⚠ Name already in use or conflicting local data"
+        return agent_report(store,project,aid(words[2]) if len(words)==3 else None,detail) if cmd in {"agent","agents"} else skill_report(store,project,ids,skill(words[2]) if len(words)==3 else None,detail)
+    except (ValueError,KeyError) as exc:return str(exc)
+    except sqlite3.IntegrityError:return "Name already in use or conflicting local data"

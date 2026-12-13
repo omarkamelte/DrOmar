@@ -82,20 +82,20 @@ class Config:
             if lower=="show skills": return self.skills()
             if lower in {"show proposals","evolve-plan dromar"}: return self.plan(project)
             if lower=="show all": return self.dashboard().overview(len(self.s.proposals(project,"pending")),HELP,full=True)
-            if lower=="show metrics":
+            if lower in {"show metrics","show metrics details"}:
                 from .performance.ledger import Ledger
                 from .performance.metrics import usage_report
                 Ledger(self.s)
-                return usage_report(self.s,project)
+                return usage_report(self.s,project,detail=lower.endswith(" details"))
             if lower=="show evolution":
                 p=policy(self.s)
                 return f"Mode: {p.mode} | Budget ceiling: {p.budget} (soft) | Max proposals: {p.max_proposals} | Publication approval: required"
             if lower=="show evidence": return evidence_view(self.s,project)
-            if lower=="show performance":
+            if lower in {"show performance","show performance details"}:
                 from .performance.ledger import Ledger
                 from .performance.metrics import agent_report
                 Ledger(self.s)
-                return agent_report(self.s,project)
+                return agent_report(self.s,project,detail=lower.endswith(" details"))
             if lower=="show performance thresholds": return json.dumps(self.s.setting("performance_thresholds",{"minimum_votes":10,"satisfaction":70,"negative_votes":3,"failures":3,"token_spike":2}))
             threshold=re.fullmatch(r"set perf (minimum_votes|satisfaction|negative_votes|failures|token_spike) ([0-9]+)",lower)
             if threshold:

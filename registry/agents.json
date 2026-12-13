@@ -38,7 +38,7 @@
   {
     "id": "qa",
     "name": "Tester",
-    "description": "Execute tests and reproduce failures.",
+    "description": "Discover and execute relevant existing tests safely; analyze failures, coverage gaps and actual execution evidence.",
     "enabled": true
   },
   {

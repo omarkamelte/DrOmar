@@ -1,0 +1,76 @@
+↪ restored workspace dir: C:\Users\hp\AppData\Local\hermes\cache\scratch\dromar-report-pr
+Query: Review this repository from architecture, security and test-coverage 
+perspectives. Use independent specialists where appropriate and integrate their
+evidence into one concise report. This is a bounded validation: inspect only 
+the relevant README, CI, adapter and focused source/tests, not repeated broad 
+scans. For the testing portion discover and execute the documented existing 
+unit test suite once if safe; capture command, exit status, duration, failures 
+and warnings, and state whether coverage was measured. No dependency 
+installation, source edits, destructive commands or external services. Do not 
+repeat a specialist test run in the principal. Return at most six prioritized 
+findings and the actual test outcome. Do not include progress or usage reports 
+in the final answer.
+↻ Resumed session 
+local-b2c65b84b2661a6d785472f94b9f4d2b822ce180452709785a7515753af5f3c3 (1 user 
+message, 2 total messages)
+📖 Reading tool details · 1 tool
+⚡ Dromar_catalog
+💻 $ pwd + 3 commands  1.7s
+📚 Skill hermes-agent
+📖 Read README.md  1.0s
+✗ Delegate 3x: Independent bounded archite... | Independent bounded securit... | Tester: bounded evidence-ba...  0.1s [Delegation budget for this one-shot run is ex...]
+📖 Read adapter.py  1.7s
+📖 Read tests.yml  1.7s
+📖 Read execution.py  1.7s
+💻 $ git ls-files 'AGENTS.md' 'CLAUDE.md' 'tests/*' 'core/*'  0.7s
+✗ Exec from hermes_tools import read_file, search_files  0.2s [This code is not allowed in an unattended session — it did not run.]
+📖 Read test_adapter_contract.py  4.5s
+📖 Read test_native_execution.py  4.5s
+📖 Read test_agent_receipts.py  4.5s
+📖 Read routing.py  4.5s
+📖 Read project_skills.py  4.5s
+🔎 Grep subprocess|requests\.|urlopen|socket|rmtree|unlink|TemporaryDirectory  4.6s
+🔎 Find AGENTS.md|CLAUDE.md  4.6s
+✗ $ python --version + 1 command  0.7s [exit 127]
+🔎 Grep def |except |read_skill|TESTER_EXECUTION|PRINCIPAL_EXECUTION  4.9s
+📖 Read test_project_skills.py  4.9s
+📖 Read mission.py  4.9s
+💻 $ TIMEFORMAT='Suite wall duration: %3R seconds' + 5 commands  26.2s
+📖 Read __init__.py L198-264  1.4s
+📖 Read capabilities.py  1.4s
+💻 $ git status --short + 1 command  0.8s
+
+────────────────────────────────────────
+☤ Hermes
+DrOmar — bounded repository reviewReviewed the current worktree, including untracked execution/tests, using README, CI, adapter and focused source/tests. Independent specialists were requested but blocked by the runtime’s delegation budget; this is a principal-only review, not an independently validated assessment.
+
+Prioritized findings1. Medium — Planning and dispatch use different reasoning policies.
+   core/mission.py:24 predicts routes without dromar_effort or the explicit reasoning override lookup used by adapter.py:28–33. Since init.py:252 uses that prediction to register dispatches, recorded plans can disagree with the route actually selected.
+   Recommendation: share one route-resolution function and test requested effort plus user-pin precedence through both paths.
+
+2. Medium — History eviction can discard unfinished missions.
+   core/mission.py:189–196 evicts the oldest mission when no completed mission is available, then removes its child/turn indexes. With more than 128 unfinished missions, later receipts lose correlation and accounting becomes incomplete.
+   Recommendation: retain pending missions or explicitly mark eviction as incomplete; add a boundary test with pending children.
+
+3. Medium — Adapter compatibility is tested against permissive doubles, not the host contract.
+   tests/test_adapter_contract.py:13–48 supplies a synthetic host/provider; tests/test_native_execution.py:15–47 verifies injected guidance and routing against those doubles. CI only runs this unit suite (.github/workflows/tests.yml:17). These tests cannot establish real Hermes hook signatures, lifecycle delivery or approval integration.
+   Recommendation: add an offline compatibility gate against a supported Hermes version. The README already acknowledges that live qualification remains separate.
+
+4. Low — Filesystem security guards lack focused adversarial regression tests.
+   core/project_skills.py:23–25,38–44,57–65 implements containment, symlink and size checks. tests/test_project_skills.py:18–42 covers normal discovery, traversal and invalid metadata, but not symlink escape, oversized files or malformed encoding.
+   Recommendation: add those cases, with platform-appropriate symlink skips. This is a coverage gap, not a demonstrated exploit.
+
+Actual test outcome   Command: PYTHONDONTWRITEBYTECODE=1 python -m unittest discover -s tests -v   Directory: C:\Users\hp\AppData\Local\hermes\cache\scratch\dromar-report-pr   Interpreter: Python 3.14.9   Exit status: 0   Results: 82 tests passed; no failures, errors or skips reported.
+   Duration: 25.213 seconds reported by unittest; 25.710 seconds wall time.
+   Test warnings: none emitted.
+   Coverage: not measured; no coverage instrumentation was used.
+
+The suite executed once. An earlier timing-wrapper attempt exited 127 because “time” was unavailable and never started the tests. No dependencies were installed, source/settings edited, or external services used. Final Git status matched the initial dirty worktree; Git separately warned about future LF-to-CRLF conversion in core/ui/reports.py.
+────────────────────────────────────────
+
+Resume this session with:
+  hermes --resume local-b2c65b84b2661a6d785472f94b9f4d2b822ce180452709785a7515753af5f3c3 -p dromar-native-validation
+
+Session:        local-b2c65b84b2661a6d785472f94b9f4d2b822ce180452709785a7515753af5f3c3
+Duration:       1m 56s
+Messages:       40 (2 user, 36 tool calls)

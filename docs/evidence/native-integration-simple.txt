@@ -1,0 +1,17 @@
+↪ restored workspace dir: C:\Users\hp\AppData\Local\hermes\cache\scratch\dromar-report-pr
+Query: What is the capital of France? Answer in one short sentence.
+↻ Resumed session 
+local-1fff22a0ebb6e7350600cc68cdf589eb89a9c7562361623d7bcd4bafbd472569 (5 user 
+messages, 10 total messages)
+
+────────────────────────────────────────
+☤ Hermes
+I’m DrOmar, and the capital of France is Paris.
+────────────────────────────────────────
+
+Resume this session with:
+  hermes --resume local-1fff22a0ebb6e7350600cc68cdf589eb89a9c7562361623d7bcd4bafbd472569 -p dromar-native-validation
+
+Session:        local-1fff22a0ebb6e7350600cc68cdf589eb89a9c7562361623d7bcd4bafbd472569
+Duration:       3s
+Messages:       12 (6 user, 0 tool calls)

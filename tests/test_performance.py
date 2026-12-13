@@ -32,7 +32,7 @@ class PerformanceTests(unittest.TestCase):
     def test_usage_feedback_aliases(self):
         m=self.mission()
         self.assertIn("180 tokens",self.cmd("usage"))
-        self.assertIn("Cached 10",self.cmd("usage #"+str(m.ledger_id)+" calls"))
+        self.assertIn("Cached input 10",self.cmd("usage #"+str(m.ledger_id)+" calls"))
         self.assertIn("Reasoning 5",self.cmd("usage #"+str(m.ledger_id)+" calls"))
         self.assertIn("Vote saved",self.cmd("good"))
         self.assertIn("Vote saved",self.cmd("bad Reader SECRET"))
@@ -84,7 +84,7 @@ class PerformanceTests(unittest.TestCase):
         self.assertIn("380 tokens",self.cmd("usage all"))
         self.assertIn("3/4 calls measured",self.cmd("usage all"))
         self.assertIn("200 tokens",self.cmd(f"usage #{aux} calls"))
-        self.assertIn("evolution",self.cmd("usage all"))
+        self.assertIn("evolution",self.cmd("usage all details"))
         self.assertEqual(breakdown({"prompt_tokens":100,"completion_tokens":20,"prompt_tokens_details":{"cached_tokens":10},"completion_tokens_details":{"reasoning_tokens":5}}),(100,20,10,5,120))
         self.assertEqual(breakdown(None),(None,None,None,None,None))
     def test_icons_and_palette(self):

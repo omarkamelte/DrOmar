@@ -1,0 +1,12 @@
+↪ restored workspace dir: C:\Users\hp\AppData\Local\hermes\cache\scratch\dromar-report-pr
+↻ Resumed session local-b2c65b84b2661a6d785472f94b9f4d2b822ce180452709785a7515753af5f3c3 (2 user messages, 40 total messages)
+Mission usage #2
+Model calls: 11 observed | Duration: 114.48s
+Total: 303,926 tokens (100%)
+Total input: 301,582 (99.2%) | Cached input: 228,736 (observed 75.3%) | Uncached input: 45,576 (observed 15.0%) | Output: 2,344 (0.8%)
+Usage coverage: 11/11 calls measured for totals; some token categories may be incomplete.
+DrOmar: gpt-6.1-sol (effort not reported) | Model calls: 11 observed | Duration: 114.48s | Total: 303,926 tokens (100%) | Total input: 301,582 (99.2%) | Cached input: 228,736 (observed 75.3%) | Uncached input: 45,576 (observed 15.0%) | Output: 2,344 (0.8%) | 11/11 calls measured for totals; some token categories may be incomplete.
+Satisfaction: not rated | Feedback: 0/1
+Details: usage #2 calls
+
+session_id: local-b2c65b84b2661a6d785472f94b9f4d2b822ce180452709785a7515753af5f3c3

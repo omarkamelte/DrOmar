@@ -2,25 +2,11 @@
 import hashlib
 import time
 import math
-from ..mission import number
+from ..usage import breakdown
 
 def digest(value):return hashlib.sha256(str(value).encode("utf-8")).hexdigest()
 def duration(value):
     return float(value) if isinstance(value,(int,float)) and not isinstance(value,bool) and math.isfinite(value) and value>=0 else None
-def metric(usage,*names):return number(usage,*names)
-def breakdown(usage):
-    i=metric(usage,"input_tokens","prompt_tokens");o=metric(usage,"output_tokens","completion_tokens")
-    t=metric(usage,"total_tokens")
-    def nested(*names):
-        for name in names:
-            x=usage.get(name) if isinstance(usage,dict) else getattr(usage,name,None)
-            if x is not None:return x
-        return None
-    c=metric(usage,"cached_tokens","cached_input_tokens","cache_read_input_tokens","cache_read_tokens")
-    r=metric(usage,"reasoning_tokens")
-    if c is None:c=metric(nested("input_tokens_details","prompt_tokens_details"),"cached_tokens")
-    if r is None:r=metric(nested("output_tokens_details","completion_tokens_details"),"reasoning_tokens")
-    return i,o,c,r,t if t is not None else i+o if i is not None and o is not None else None
 
 class Ledger:
     def __init__(self,store):

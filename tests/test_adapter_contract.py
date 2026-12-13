@@ -12,7 +12,7 @@ ROOT=Path(__file__).resolve().parents[1]
 
 class Host:
     def __init__(self):
-        self.hooks={}; self.tools={}; self.commands={}; self.calls=[]
+        self.hooks={}; self.tools={}; self.commands={}; self.calls=[]; self.notices=[]
         self.llm=types.SimpleNamespace(complete_structured=self.complete)
     def post_message(self,message):
         self.notices=getattr(self,"notices",[])+[message]
@@ -135,69 +135,75 @@ class ContractTests(unittest.TestCase):
         hook=self.host.hooks["pre_tool_call"]
         self.assertEqual(hook(tool_name="terminal",args={},session_id="s")["action"],"block")
         self.turn("done")
+    def test_activity_notice_deduplicates_and_usage_is_on_demand(self):
+        self.configured()
+        self.turn("Read project sources",turn_id="t",model="gpt-6.3-astra")
+        hooks=self.host.hooks
+        for path in ("first.txt","second.txt"):
+            hooks["pre_tool_call"](tool_name="read_file",args={"path":path},session_id="s",turn_id="t")
+        self.assertEqual(self.host.notices, [])
+        hooks["post_llm_call"](session_id="s",turn_id="t")
+        hooks["post_llm_call"](session_id="s",turn_id="t")
+        self.assertEqual(len(self.host.notices),0)
+        self.assertIn("Mission usage",self.turn("usage")["message"])
+
     def test_mission_notice(self):
         self.configured()
         result=self.call("dromar_plan",{"steps":[{"role":"architect","skills":["solution-architect"],"goal":"Review design"}]})
-        self.assertTrue(result["notice_posted"])
+        self.assertFalse(result["notice_posted"])
         self.assertNotIn("plan",result)
         self.assertNotIn("fallback",result)
-        self.assertIn("Architect",self.host.notices[-1])
-        self.assertIn("solution-architect",self.host.notices[-1])
-        self.assertIn("Review design",self.host.notices[-1])
+        self.assertEqual(self.host.notices, [])
     def test_one_plan_then_real_async_summary(self):
         self.configured()
         h=self.host.hooks
         self.turn("Read README",turn_id="t1",model="gpt-6.3-astra")
         plan={"steps":[{"role":"reader","skills":[],"goal":"Read README in three lines"}]}
-        self.assertTrue(self.call("dromar_plan",plan)["notice_posted"])
+        self.assertFalse(self.call("dromar_plan",plan)["notice_posted"])
         self.assertTrue(self.call("dromar_plan",plan)["unchanged"])
         task={"dromar_role":"reader","goal":"Read README in exactly three lines","context":"base"}
         h["pre_tool_call"](tool_name="delegate_task",args={"tasks":[task]},session_id="s",turn_id="t1",tool_call_id="call1")
-        self.assertEqual(len(self.host.notices),1)
+        self.assertEqual(len(self.host.notices),0)
         h["post_tool_call"](tool_name="delegate_task",args={"tasks":[task]},result=json.dumps({"status":"dispatched","delegation_id":"deleg_1"}),status="ok",session_id="s",turn_id="t1",tool_call_id="call1")
         h["post_api_request"](session_id="s",turn_id="t1",api_request_id="p1",model="gpt-6.3-astra",usage={"input_tokens":100,"output_tokens":20})
         h["subagent_start"](parent_session_id="s",parent_turn_id="t1",child_session_id="child1",child_role="leaf",child_goal=task["goal"])
         h["post_api_request"](session_id="child1",turn_id="ct",api_request_id="c1",model="gpt-6.2-sol",usage={"input_tokens":200,"output_tokens":30})
         h["post_api_request"](session_id="child1",turn_id="ct",api_request_id="c1",model="gpt-6.2-sol",usage={"input_tokens":200,"output_tokens":30})
         h["post_llm_call"](session_id="s",turn_id="t1")
-        self.assertEqual(len(self.host.notices),1)
+        self.assertEqual(len(self.host.notices),0)
         self.turn("Unrelated question",turn_id="t2",model="gpt-6.3-astra")
         h["post_api_request"](session_id="s",turn_id="t2",api_request_id="p2",model="gpt-6.3-astra",usage={"total_tokens":900})
         h["post_llm_call"](session_id="s",turn_id="t2")
-        self.assertIn("900 tokens",self.host.notices[-1])
+        self.assertIn("900 tokens",self.turn("usage")["message"])
         h["subagent_stop"](parent_session_id="s",parent_turn_id="t1",child_session_id="child1",child_status="completed")
         self.turn("Native completion",turn_id="t3",turn_origin="delegation_result",parent_turn_id="t1",delegation_id="deleg_1",model="gpt-6.3-astra")
         h["post_api_request"](session_id="s",turn_id="t3",api_request_id="p3",model="gpt-6.3-astra",usage={"total_tokens":60})
         h["post_llm_call"](session_id="s",turn_id="t3")
-        summary=self.host.notices[-1]
-        self.assertIn("Execution Summary",summary)
-        self.assertIn("DrOmar | gpt-6.3-astra | 180 tokens",summary)
-        self.assertIn("Reader | gpt-6.2-sol | 230 tokens",summary)
-        self.assertIn("Total observed: 410 tokens",summary)
+        summary=self.turn("usage")["message"]
+        self.assertIn("Mission usage",summary)
+        self.assertIn("DrOmar: gpt-6.3-astra",summary)
+        self.assertIn("Reader: gpt-6.2-sol",summary)
+        self.assertIn("Total: 410 tokens",summary)
         self.assertNotIn("900",summary)
-        self.assertEqual(len(self.host.notices),3)
+        self.assertEqual(len(self.host.notices),0)
         h["post_llm_call"](session_id="s",turn_id="t3")
-        self.assertEqual(len(self.host.notices),3)
+        self.assertEqual(len(self.host.notices),0)
         self.assertEqual(self.host.calls,[])
     def test_real_change_only_and_missing_metrics(self):
         self.configured()
         self.turn("Review",turn_id="t",model="gpt-6.3-astra")
         self.call("dromar_plan",{"steps":[{"role":"reader","skills":[],"goal":"Read"}]})
         self.call("dromar_plan",{"steps":[{"role":"reader","skills":[],"goal":"Read again in other words"}]})
-        self.assertEqual(len(self.host.notices),1)
+        self.assertEqual(len(self.host.notices),0)
         self.call("dromar_plan",{"steps":[{"role":"reader","skills":[],"goal":"Read"},{"role":"reviewer","skills":["architecture-reviewer"],"goal":"Verify"}]})
-        self.assertEqual(len(self.host.notices),2)
-        self.assertIn("Plan Update",self.host.notices[-1])
-        self.assertIn("Reviewer",self.host.notices[-1])
-        self.assertNotIn("Reader",self.host.notices[-1])
+        self.assertEqual(self.host.notices, [])
         h=self.host.hooks
         h["post_tool_call"](tool_name="skill_view",args={"name":"github"},result=json.dumps({"content":"skill"}),status="ok",session_id="s",turn_id="t")
         h["post_tool_call"](tool_name="skill_view",args={"name":"github"},result=json.dumps({"content":"skill"}),status="ok",session_id="s",turn_id="t")
-        self.assertEqual(len(self.host.notices),3)
-        self.assertIn("+ Skill: github",self.host.notices[-1])
+        self.assertEqual(len(self.host.notices),0)
+        self.assertEqual(self.host.notices, [])
         h["post_llm_call"](session_id="s",turn_id="t")
-        self.assertIn("Total observed: not reported",self.host.notices[-1])
-        self.assertIn("partial / missing data",self.host.notices[-1])
+        self.assertIn("Total: not reported",self.turn("usage")["message"])
     def test_plan_read_only(self):
         self.configured()
         self.turn("Config DrOmar"); self.turn("propose add sum formula"); self.turn("done")
@@ -236,14 +242,13 @@ class ContractTests(unittest.TestCase):
             self.assertIn("error",self.call("dromar_propose",{"proposal":"unrequested"}))
             h["post_tool_call"](tool_name="terminal",session_id="s",turn_id=turn,tool_call_id=turn,status="error")
             h["post_llm_call"](session_id="s",turn_id=turn)
-        self.assertIn("1 improvement opportunities",self.host.notices[-1])
         self.assertIn("Evidence: 3 observations",self.turn("Evolve-Plan DrOmar")["message"])
         self.assertEqual(self.host.calls,[])
         self.turn("Reject DrOmar P01")
         self.turn("Check again",turn_id="again",model="gpt-6.3-astra")
         h["post_tool_call"](tool_name="terminal",session_id="s",turn_id="again",tool_call_id="again",status="error")
         h["post_llm_call"](session_id="s",turn_id="again")
-        self.assertNotIn("improvement opportunities",self.host.notices[-1])
+        self.assertIn("[REJECTED]",self.turn("Evolve-Plan DrOmar")["message"])
     def test_assisted_opt_in_and_off(self):
         self.configured();self.turn("Config DrOmar")
         self.turn("set evolution mode assisted");self.turn("done")
@@ -251,7 +256,7 @@ class ContractTests(unittest.TestCase):
         self.assertTrue(self.call("dromar_propose",{"proposal":"Reusable arithmetic skill"})["new"])
         self.assertIn("error",self.call("dromar_propose",{"proposal":"Second suggestion"}))
         self.host.hooks["post_llm_call"](session_id="s",turn_id="a")
-        self.assertIn("1 improvement opportunities",self.host.notices[-1])
+        self.assertIn("Reusable arithmetic skill",self.turn("Evolve-Plan DrOmar")["message"])
         self.turn("Config DrOmar");self.turn("set evolution mode off");self.turn("done")
         self.turn("Task",turn_id="b",model="gpt-6.3-astra")
         self.assertIn("error",self.call("dromar_propose",{"proposal":"No"}))
@@ -263,7 +268,7 @@ class ContractTests(unittest.TestCase):
         self.turn("Read",turn_id="perf1",model="gpt-6.3-astra")
         h["post_api_request"](session_id="s",turn_id="perf1",api_request_id="req",provider="openai-codex",model="gpt-6.3-astra",usage={"input_tokens":100,"output_tokens":20,"cached_tokens":50})
         h["post_llm_call"](session_id="s",turn_id="perf1")
-        self.assertIn("Mission #",self.host.notices[-1])
+        self.assertIn("Mission usage #",self.turn("usage")["message"])
         self.assertIn("Vote saved",self.turn("good DrOmar")["message"])
         self.assertIn("120 tokens",self.turn("usage all")["message"])
         self.assertIn("history preserved",self.turn("rename Reader Ali")["message"])
