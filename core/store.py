@@ -27,6 +27,7 @@ class UserStore:
             CREATE TABLE IF NOT EXISTS eo_agents (id TEXT PRIMARY KEY, value TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS eo_skills (id TEXT PRIMARY KEY, value TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS eo_disabled_skills (id TEXT PRIMARY KEY);
+            CREATE TABLE IF NOT EXISTS eo_disabled_project_skills (project TEXT NOT NULL,id TEXT NOT NULL,PRIMARY KEY(project,id));
             CREATE TABLE IF NOT EXISTS eo_session (id TEXT PRIMARY KEY, project TEXT NOT NULL, configuring INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS eo_proposals (id INTEGER PRIMARY KEY, project TEXT NOT NULL, origin TEXT NOT NULL, text TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'pending', created REAL NOT NULL, note TEXT NOT NULL DEFAULT '');
             CREATE TABLE IF NOT EXISTS eo_metrics (request_id TEXT PRIMARY KEY, project TEXT NOT NULL, model TEXT NOT NULL, provider TEXT NOT NULL, input_tokens INTEGER, output_tokens INTEGER, cached_tokens INTEGER, duration REAL);
@@ -104,6 +105,14 @@ class UserStore:
             else:
                 db.execute("INSERT OR IGNORE INTO eo_disabled_skills VALUES (?)",(sid,))
             self.audit(db,"user skill override: "+sid)
+    def disabled_project_skills(self,project):
+        with self.db() as db:
+            return {r[0] for r in db.execute("SELECT id FROM eo_disabled_project_skills WHERE project=?",(project,))}
+    def set_project_skill(self,project,sid,enabled):
+        with self.db() as db:
+            if enabled: db.execute("DELETE FROM eo_disabled_project_skills WHERE project=? AND id=?",(project,sid))
+            else: db.execute("INSERT OR IGNORE INTO eo_disabled_project_skills VALUES (?,?)",(project,sid))
+            self.audit(db,"project skill preference changed")
     def skill_detail(self, sid):
         if sid in SKILLS:
             return (ROOT/"skills"/sid/"SKILL.md").read_text(encoding="utf-8")

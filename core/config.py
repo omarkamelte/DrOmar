@@ -2,6 +2,7 @@
 import re
 from .routing import EFFORTS
 from .evolution import Evolution
+from .project_skills import catalog, read_skill, role_skills
 
 HELP = """Config commands (case insensitive):
 confirm models openai-codex MODEL_ID MODEL_ID
@@ -10,6 +11,7 @@ set backend reasoning low|medium|high|xhigh|max
 disable agent frontend / enable agent frontend
 disable skill validation / enable skill validation
 show agents / show models / show skills / show skill validation
+show skill project:SKILL_ID / disable skill project:SKILL_ID / enable skill project:SKILL_ID
 propose add a SQL Server specialist
 show proposals / show metrics / show scripts
 rollback evolution REVISION
@@ -19,14 +21,19 @@ done (leave Config)
 Agent IDs appear in the roster. Use /model and /reasoning low for the principal's actual runtime model/effort. New capabilities are proposals, not installed by Config."""
 
 class Config:
-    def __init__(self, store, advertised=None, supported=None, redact=None):
+    def __init__(self, store, advertised=None, supported=None, redact=None, cwd=None, project=None):
         self.s=store
+        self.cwd=cwd
+        self.project=project
         self.advertised=advertised or {}
         self.supported=supported or (lambda provider,model:None)
         self.redact=redact or (lambda x:x)
+    def project_entries(self):
+        return catalog(self.cwd) if self.cwd is not None else {}
     def roster(self):
         locked=self.s.overrides()
-        return "\n".join(f"{r['id']} | {'enabled' if r['enabled'] else 'disabled'} | {r.get('model','auto')} | {r['reasoning']} | skills: {', '.join(r['skills'])} | {'user override' if r['id'] in locked else 'default'}" for r in self.s.agents().values())
+        entries=self.project_entries(); disabled=self.s.disabled_project_skills(self.project) if self.project else set()
+        return "\n".join(f"{r['id']} | {'enabled' if r['enabled'] else 'disabled'} | {r.get('model','auto')} | {r['reasoning']} | skills: {', '.join(r['skills']+['project:'+x for x in role_skills(entries,r['id'],disabled)])} | {'user override' if r['id'] in locked else 'default'}" for r in self.s.agents().values())
     def models(self):
         cat=self.s.catalog()
         result=["Confirmed by user: "+repr(cat),"Hermes picker cache (advertised, may be stale): "+repr(self.advertised)]
@@ -36,7 +43,10 @@ class Config:
         return "\n".join(result)
     def skills(self):
         disabled=self.s.disabled_skills()
-        return "\n".join(f"{sid} | {'disabled' if sid in disabled else 'enabled'}" for sid in self.s.skill_ids())
+        rows=[f"{sid} | {'disabled' if sid in disabled else 'enabled'}" for sid in self.s.skill_ids()]
+        project_disabled=self.s.disabled_project_skills(self.project) if self.project else set()
+        rows.extend(f"project:{name} | {'disabled' if name in project_disabled else 'enabled'} | roles: {', '.join(entry['roles'])}" for name,entry in self.project_entries().items())
+        return "\n".join(rows)
     def overview(self):
         return "Config EngOmar\n\nAgents:\n"+self.roster()+"\n\nModels:\n"+self.models()+"\n\nSkills:\n"+self.skills()+"\n\n"+HELP
     def handle(self, project, raw):
@@ -54,16 +64,25 @@ class Config:
                 revision=int(lower.split()[-1]); Evolution(self.s).rollback(revision)
                 return "Local revision rolled back."
             if lower=="show memory": return repr(self.s.knowledge(project))
-            if lower.startswith("show skill "): return self.s.skill_detail(lower[11:].strip())
+            if lower.startswith("show skill "):
+                name=lower[11:].strip()
+                if name.startswith("project:"):
+                    if self.cwd is None: raise ValueError("No active project")
+                    return read_skill(self.cwd,name[8:])
+                return self.s.skill_detail(name)
             if lower.startswith("confirm models "):
                 items=lower.split()
                 if len(items)<4: raise ValueError("Specify provider and model IDs.")
                 self.s.confirm_catalog(items[2],items[3:])
                 return "Confirmed catalog saved. Hermes still validates access at dispatch."
-            m=re.fullmatch(r"(enable|disable) (agent|skill) ([a-z0-9-]+)",lower)
+            m=re.fullmatch(r"(enable|disable) (agent|skill) ((?:project:)?[a-z0-9-]+)",lower)
             if m:
                 enabled=m[1]=="enable"
                 if m[2]=="agent": self.s.update_agent(m[3],enabled=enabled)
+                elif m[3].startswith("project:"):
+                    sid=m[3][8:]
+                    if sid not in self.project_entries() or not self.project: raise ValueError("Unknown project skill")
+                    self.s.set_project_skill(self.project,sid,enabled)
                 else: self.s.set_skill(m[3],enabled)
                 return f"{m[2]} {m[3]} {'enabled' if enabled else 'disabled'}. User choice saved."
             m=re.fullmatch(r"set ([a-z0-9-]+) (model|reasoning) ([a-z0-9._-]+)",lower)

@@ -4,6 +4,7 @@ from pathlib import Path
 from .core.session import SessionController
 from .core.store import UserStore, project_id
 from .core.config import Config
+from .core.project_skills import catalog as project_catalog, read_skill as read_project_skill, role_skills
 from .core.routing import discover_cached_models, route, PROVIDERS, valid_model
 from .core.evolution import Evolution, CANDIDATE_SCHEMA, REVIEW_SCHEMA
 from .adapter import EngOmarDelegation
@@ -28,7 +29,7 @@ def register(ctx):
         except (ImportError,AttributeError,TypeError,ValueError):
             return None
     def config(store):
-        return Config(store,discover_cached_models(plugin_data_dir("engomar").parent.parent),supported,redact)
+        return Config(store,discover_cached_models(plugin_data_dir("engomar").parent.parent),supported,redact,cwd=resolve_agent_cwd(),project=scope())
     def command(raw_args,*,session_id="",platform="",**kwargs):
         if platform not in LOCAL: return "EngOmar supports local Hermes sessions only."
         c,s=services()
@@ -87,8 +88,10 @@ def register(ctx):
         result=c.before_turn(session_id,user_message)
         enabled=[r for r in s.agents().values() if r["enabled"]]
         disabled=s.disabled_skills()
-        descriptions="; ".join(r["id"]+": "+r["description"]+" (skills "+", ".join(x for x in r["skills"] if x not in disabled)+")" for r in enabled)
-        result["context"]+="\nAvailable roles: "+descriptions+"\nUse native delegate_task with engomar_role and engomar_complexity only when justified; show actual route receipts. Use engomar:skill via skill_view on demand. For reusable improvements call engomar_propose; do not change your own installation. Only the user can apply proposals using Evolve. Retrieve learned text skills using engomar_skill. Reuse registered formulas using engomar_calculate; avoid model arithmetic when a validated formula exists."
+        entries=project_catalog(resolve_agent_cwd())
+        project_disabled=s.disabled_project_skills(p)
+        descriptions="; ".join(r["id"]+": "+r["description"]+" (skills "+", ".join([x for x in r["skills"] if x not in disabled]+["project:"+x for x in role_skills(entries,r["id"],project_disabled)])+")" for r in enabled)
+        result["context"]+="\nAvailable roles: "+descriptions+"\nUse native delegate_task with engomar_role and engomar_complexity only when justified; show actual route receipts. Use engomar:skill via skill_view on demand. Project skills are local repository instructions; load only relevant enabled ones by native skill_view with the plain name, or engomar_skill with project:ID; use native skill_view to access supporting references. Do not copy project skills into EngOmar or modify them. For reusable improvements call engomar_propose; do not change your own installation. Only the user can apply proposals using Evolve. Retrieve learned text skills using engomar_skill. Reuse registered formulas using engomar_calculate; avoid model arithmetic when a validated formula exists."
         return result
     def pre_tool_call(tool_name="",args=None,session_id="",**kwargs):
         args=args or {}
@@ -98,6 +101,8 @@ def register(ctx):
             return {"action":"block","message":"Activate EngOmar first; parent may submit child proposals."}
         if tool_name=="skill_view":
             name=args.get("name",args.get("skill_name",""))
+            if c.active(session_id) and isinstance(name,str) and name.removeprefix("project:") in s.disabled_project_skills(scope()):
+                return {"action":"block","message":"This project skill is disabled in EngOmar."}
             if isinstance(name,str) and name.startswith("engomar:") and name.split(":",1)[1] in s.disabled_skills():
                 return {"action":"block","message":"This EngOmar skill is disabled by the user."}
         if tool_name=="delegate_task":
@@ -113,6 +118,20 @@ def register(ctx):
             for t in selected:
                 if not s.agents().get(t["engomar_role"],{}).get("enabled"):
                     return {"action":"block","message":"Unknown or disabled EngOmar role."}
+            if selected and c.active(session_id) and isinstance(args.get("tasks"),list):
+                entries=project_catalog(resolve_agent_cwd())
+                blocked=s.disabled_project_skills(scope())
+                changed=[]
+                for task in tasks:
+                    role=task["engomar_role"]
+                    names=role_skills(entries,role,blocked)
+                    copy=dict(task)
+                    if names:
+                        prior=copy.get("context") or ""
+                        if not isinstance(prior,str): return {"action":"block","message":"Expected text delegation context."}
+                        copy["context"]=prior+"\nEngOmar project skills for your role (load relevant ones via native skill_view before work; follow repository policies): "+", ".join(names)+". Read supporting references locally; do not copy private skills outside this project."
+                    changed.append(copy)
+                if changed!=tasks: return {"action":"modify","args":{"tasks":changed}}
         return None
     def propose(args,session_id="",**kwargs):
         c,s=services()
@@ -168,6 +187,11 @@ def register(ctx):
         if not c.active(session_id): return json.dumps({"error":"EngOmar inactive"})
         try:
             aid=args["id"]
+            if isinstance(aid,str) and aid.startswith("project:"):
+                p=scope()
+                if s.session_info(session_id).get("project")!=p: raise ValueError("Project changed; activate again")
+                if aid[8:] in s.disabled_project_skills(p): raise ValueError("Project skill disabled")
+                return json.dumps({"skill":read_project_skill(resolve_agent_cwd(),aid[8:]),"source":"local project"})
             if aid in s.disabled_skills(): raise ValueError("Skill disabled")
             return json.dumps({"skill":s.skill_detail(aid)})
         except (ValueError,KeyError) as exc: return json.dumps({"error":str(exc)})
