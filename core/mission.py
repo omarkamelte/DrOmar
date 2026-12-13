@@ -97,9 +97,12 @@ class Mission:
         labels={e["step"]["name"] for e in matches}
         match=matches[0] if matches and len(labels)==1 else None
         if match: match["child"]=child_id
-        self.children[child_id]={"name":match["step"]["name"] if match else "Unattributed subagent","status":"running","role":match["step"]["role"] if match else None}
+        self.children[child_id]={"name":match["step"]["name"] if match else "Unattributed subagent","status":"running","role":match["step"]["role"] if match else None,"started":monotonic(),"finished":None}
     def child_stop(self,child_id,status):
-        if child_id in self.children: self.children[child_id]["status"]=status or "not reported"
+        if child_id in self.children:
+            child=self.children[child_id]
+            child["status"]=status or "not reported"
+            if child.get("finished") is None: child["finished"]=monotonic()
     def record(self,session_id,request_id,model,usage,effort=None):
         if not request_id: return
         key=(session_id,request_id)
@@ -135,8 +138,15 @@ class Mission:
         return bool(self.background_ids) or any(c["status"]=="running" for c in self.children.values())
     def summary(self):
         subjects=[(self.session,"DrOmar")]+[(sid,c["name"]) for sid,c in self.children.items()]
-        participants=[(name,[(v[0],self.actual_effort.get(key)) for key,v in self.requests.items()
-                             if key[0]==sid],None) for sid,name in subjects]
+        participants=[]
+        for sid,name in subjects:
+            keys=[key for key in self.requests if key[0]==sid]
+            child=self.children.get(sid,{})
+            start=self.started if sid==self.session else child.get('started')
+            end=self.finished if sid==self.session else child.get('finished')
+            seconds=end-start if start is not None and end is not None else None
+            participants.append((name,[(self.requests[key][0],self.actual_effort.get(key)) for key in keys],
+                                 None,[self.details[key] for key in keys],seconds))
         notes=[]
         missing=sum(e["child"] is None and not e["rejected"] for e in self.expected)
         if missing: notes.append(f"{missing} dispatch(es) without linked child receipt")

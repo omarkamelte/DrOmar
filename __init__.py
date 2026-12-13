@@ -20,10 +20,11 @@ from .core.store import UserStore, project_id
 from .core.config import Config
 from .core.commands import product_command, legacy_command
 from .core.identity import PLUGIN_ID, state_path
-from .core.progress import MODES, activity, publish
+from .core.progress import MODES
+from .core.execution import PRINCIPAL_EXECUTION, TESTER_EXECUTION
 from .core.reasoning import cached_efforts
 from .core.mission import Missions, planned_steps
-from .core.ui.reports import report as frame, clean
+from .core.ui.reports import clean
 from .core.capabilities import Capabilities
 from .core.project_skills import catalog as project_catalog, role_skills
 from .core.routing import discover_cached_models, effective_catalog, route, PROVIDERS, valid_model
@@ -55,14 +56,6 @@ def register(ctx):
     consumed_config=set()
     missions=Missions()
     presentation={}
-    def notice(message):
-        if not message: return True
-        try:
-            try: mode=services()[1].setting("ui_colors","icons")
-            except (RuntimeError,sqlite3.Error):mode="icons"
-            receipt=ctx.post_message(render(message,mode))
-            return bool(getattr(receipt,'ok',False) or getattr(receipt,'pending',False))
-        except (AttributeError,RuntimeError,TypeError): return False
     def model_catalog(store):
         return effective_catalog(store.catalog(),discover_cached_models(plugin_data_dir(PLUGIN_ID).parent.parent))
     def config(store,**runtime):
@@ -192,16 +185,14 @@ def register(ctx):
         mission.project=p
         try: Ledger(s).begin(mission)
         except sqlite3.Error: mission.ledger_error=True
-        # Flush only queued additions from this mission, bound to the parent.
-        with missions.lock:
-            updates=list(mission.queued_updates);mission.queued_updates.clear()
-        for update in updates: notice(update)
+        # Accounting stays in the background; native Hermes owns progress.
         result=c.before_turn(session_id,user_message)
         result["context"]+=(" Handle small tasks directly. Fetch narrow sources once and reuse them. "
                             "Use Reader only when substantial extraction warrants its extra calls; request bounded findings and source references, not raw files. "
-                            "For multi-step missions use dromar_plan. Discover only needed roles and capabilities via dromar_catalog. "
+                            "Discover only needed roles and capabilities via dromar_catalog. "
                             "Do not repeat progress, plans, or usage in the answer. Do not bypass project trust or approvals. "
                             "Use dromar_calculate for registered formulas.")
+        result["context"]+=PRINCIPAL_EXECUTION
         if policy(s).mode=="assisted": result["context"]+=" If you already noticed a reusable improvement during this task, you may record at most one concise proposal using dromar_propose; no extra analysis or calls solely for improvement."
         return result
     def pre_tool_call(tool_name="",args=None,session_id="",**kwargs):
@@ -211,15 +202,7 @@ def register(ctx):
         with missions.lock: m=missions.get(session_id,kwargs.get("turn_id"))
         if m and m.session!=session_id: m=None
         if tool_name not in managed:
-            # No work-plan gate for capability discovery or unrelated sessions.
-            if m and not m.summary_sent and services()[0].active(session_id) and tool_name not in {"tool_search","tool_describe","tool_details","clarify","todo"}:
-                with missions.lock:
-                    message=None
-                    if not m.sent:
-                        message=m.preview([{"role":"principal-engineer","name":"DrOmar","model":clean(m.model),"effort":m.effort or "not reported","skills":[],"scripts":[],"goal":"Handle the request directly."}])
-                status=activity(tool_name,args,presentation.get(session_id,"normal"))
-                if status: publish(ctx,m,status)
-                else: notice(message)
+            # Native Hermes owns tool execution, approvals and progress.
             return None
         c,s=services()
         if tool_name in {"dromar_propose","dromar_evolve","dromar_calculate","dromar_skill","dromar_catalog","dromar_plan"} and not c.active(session_id):
@@ -230,13 +213,6 @@ def register(ctx):
                 return {"action":"block","message":"This project skill is disabled in DrOmar."}
             if isinstance(name,str) and name.startswith(PLUGIN_ID+":") and name.split(":",1)[1] in s.disabled_skills():
                 return {"action":"block","message":"This DrOmar skill is disabled by the user."}
-        if tool_name in {"skill_view","dromar_skill","dromar_calculate"} and m and c.active(session_id) and not m.sent:
-            raw_name=args.get("id") if tool_name!="skill_view" else args.get("name",args.get("skill_name"))
-            skill_ids=[clean(raw_name,120)] if isinstance(raw_name,str) and tool_name!="dromar_calculate" else []
-            scripts=[clean(raw_name,120)] if isinstance(raw_name,str) and tool_name=="dromar_calculate" else []
-            with missions.lock:
-                message=m.preview([{"role":"principal-engineer","name":"DrOmar","model":clean(m.model),"effort":m.effort or "not reported","skills":skill_ids,"scripts":scripts,"goal":"Handle the request directly."}]) if not m.sent else None
-            notice(message)
         if tool_name=="delegate_task":
             if args.get("action") in {"list","steer","stop","continue"}: return None
             tasks=args.get("tasks") or [args]
@@ -267,6 +243,7 @@ def register(ctx):
                     if not isinstance(prior,str): return {"action":"block","message":"Expected text delegation context."}
                     agent=caps.agents[role]
                     copy["context"]=prior+"\nDrOmar agent: "+agent.get("name",role)+". "+agent["description"]+"\nSelected skill IDs: "+(", ".join(skill_ids) or "none")+". Selected formula IDs: "+(", ".join(script_ids) or "none")+". Load only needed selected skills via native skill_view (bundled " + PLUGIN_ID + ":ID, trusted project plain ID) or dromar_skill for learned text; use dromar_calculate for selected formulas. Respect approvals and trust checks. Do not load unrelated skill bodies. Report actual results."
+                    if role=="qa": copy["context"]+="\n"+TESTER_EXECUTION
                     if role=="reader":
                         copy["context"]+=("\nReturn at most eight findings, each with a source path or URL and location, "
                                            "plus any evidence gaps. Do not reproduce whole files or turn this into an implementation task.")
@@ -278,8 +255,7 @@ def register(ctx):
                         if mission is None or mission.summary_sent:
                             mission=missions.begin(session_id,kwargs.get("turn_id"),kwargs.get("model"))
                         if not mission.project: mission.project=scope()
-                        message=mission.dispatch(steps,kwargs.get("tool_call_id"))
-                    notice(message)
+                        mission.dispatch(steps,kwargs.get("tool_call_id"))
                 except (ValueError,TypeError,KeyError,AttributeError) as exc:
                     return {"action":"block","message":"DrOmar plan: "+str(exc)}
                 if isinstance(args.get("tasks"),list):
@@ -405,12 +381,8 @@ def register(ctx):
                 if not m.project: m.project=scope()
                 steps=planned_steps(args.get("steps",[]),Capabilities(s,resolve_agent_cwd(),scope()),model_catalog(s),m.model,m.effort)
                 message=m.preview(steps)
-            if not message: return json.dumps({"ok":True,"notice_posted":False,"unchanged":True,"instruction":"Plan unchanged; do not repeat."})
-            posted=notice(message)
-            result={"ok":True,"notice_posted":posted,"instruction":"Continue without repeating the plan."}
-            if not posted:
-                result["instruction"]="Progress delivery unavailable; continue without including the plan in the answer."
-            return json.dumps(result,ensure_ascii=False)
+            return json.dumps({"ok":True,"notice_posted":False,"unchanged":not bool(message),
+                               "instruction":"Plan recorded internally. Native Hermes owns progress; do not repeat the plan in the answer."})
         except (ValueError,KeyError,TypeError,AttributeError) as exc: return json.dumps({"error":str(exc)})
     def subagent_start(parent_session_id="",parent_turn_id="",child_session_id="",child_role=None,child_goal="",**kwargs):
         missions.start_child(parent_session_id,parent_turn_id,child_session_id,child_goal,child_role)
@@ -451,11 +423,8 @@ def register(ctx):
             if (args or {}).get("action") in {"list","steer","stop","continue"}: return
             with missions.lock:
                 m=missions.get(session_id,kwargs.get("turn_id"))
-                updates=[]
                 if m and m.session==session_id and not m.summary_sent:
                     m.receipt(kwargs.get("tool_call_id"),payload if isinstance(payload,dict) else {},status)
-                    updates=list(m.queued_updates);m.queued_updates.clear()
-            for update in updates: notice(update)
             return
         if not isinstance(payload,dict) or payload.get("error") or status in {"error","blocked","failed","interrupted","cancelled"} or payload.get("success") is False: return
         args=args or {}
@@ -469,7 +438,7 @@ def register(ctx):
                 key=(role,"script:"+name)
                 if key in m.reported_skills: return
                 m.reported_skills.add(key)
-                message=None if any(name in step["scripts"] and (role is None or step["role"]==role) for step in m.steps) else frame("Plan Update",["+ Script: "+clean(name,120)])
+                m.extra_capabilities.add((role,"script:"+name))
             else:
                 original=name
                 name=name.removeprefix("dromar:").removeprefix("engomar:")
@@ -477,11 +446,7 @@ def register(ctx):
                 if re.fullmatch(r"[a-zA-Z0-9_.:-]{1,120}",name) and m.project:
                     try: Ledger(services()[1]).skill(m,session_id,name,kwargs.get("tool_call_id") or name)
                     except sqlite3.Error: m.ledger_error=True
-                message=m.add_skill(name,role)
-            if message and session_id!=m.session:
-                m.queued_updates.append(message)
-                return
-        notice(message)
+                m.add_skill(name,role)
     def post_llm_call(session_id="",turn_id="",**kwargs):
         if session_id:
             fallback_sessions.discard(session_id); consumed_config.discard(session_id)
@@ -490,9 +455,7 @@ def register(ctx):
             with missions.lock:
                 m=missions.get(session_id,turn_id)
                 if m and m.session!=session_id: m=None
-                updates=list(m.queued_updates) if m else []
-                if m: m.queued_updates.clear()
-            for update in updates: notice(update)
+                # Never post a notice from turn finalization: answer ordering is host-owned.
             with missions.lock:
                 if m and m.project and not m.summary_sent and not m.pending():
                     try:
@@ -527,7 +490,7 @@ def register(ctx):
     ctx.register_tool(name="dromar_skill",toolset=PLUGIN_ID,schema={"name":"dromar_skill","description":"Read a local or official enabled DrOmar text skill by ID.","parameters":{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}},handler=skill)
     ctx.register_tool(name="dromar_catalog",toolset=PLUGIN_ID,schema={"name":"dromar_catalog","description":"Discover enabled agent, skill or formula metadata without loading bodies. Use role ID to narrow skills.","parameters":{"type":"object","properties":{"section":{"type":"string","enum":["agents","skills","scripts"]},"role":{"type":"string"}},"required":["section"],"additionalProperties":False}},handler=capability_catalog)
     ctx.register_tool(name="dromar_configure",toolset=PLUGIN_ID,schema={"name":"dromar_configure","description":"Interpret one explicitly requested configuration operation using a validated DrOmar command. Available only during Config AI fallback.","parameters":{"type":"object","properties":{"command":{"type":"string"}},"required":["command"],"additionalProperties":False}},handler=configure_ai)
-    ctx.register_tool(name="dromar_plan",toolset=PLUGIN_ID,schema={"name":"dromar_plan","description":"Preview a short mission plan with selected agents, skills and one-line goals before delegation. No execution.","parameters":{"type":"object","properties":{"steps":{"type":"array","items":{"type":"object","properties":{"role":{"type":"string"},"skills":{"type":"array","items":{"type":"string"}},"scripts":{"type":"array","items":{"type":"string"}},"goal":{"type":"string"},"dromar_complexity":{"type":"string","enum":["quick","standard","complex"]}},"required":["role","skills","goal"]}}},"required":["steps"],"additionalProperties":False}},handler=show_mission)
+    ctx.register_tool(name="dromar_plan",toolset=PLUGIN_ID,schema={"name":"dromar_plan","description":"Optional compatibility tool: record internal plan metadata without rendering progress or executing tasks. Native Hermes owns progress; normally delegate directly.","parameters":{"type":"object","properties":{"steps":{"type":"array","items":{"type":"object","properties":{"role":{"type":"string"},"skills":{"type":"array","items":{"type":"string"}},"scripts":{"type":"array","items":{"type":"string"}},"goal":{"type":"string"},"dromar_complexity":{"type":"string","enum":["quick","standard","complex"]}},"required":["role","skills","goal"]}}},"required":["steps"],"additionalProperties":False}},handler=show_mission)
     ctx.register_command("dromar",command,description="DrOmar: ask, close, config, evolve, status, models, agents")
     ctx.register_delegation_provider(DrOmarDelegation())
     ctx.register_tool(name="dromar_propose",toolset=PLUGIN_ID,schema={"name":"dromar_propose","description":"Queue a reusable capability improvement during an active DrOmar task. Does not execute it.","parameters":{"type":"object","properties":{"proposal":{"type":"string","description":"Generic improvement, rationale and expected validation. No project secrets."}},"required":["proposal"],"additionalProperties":False}},handler=propose)

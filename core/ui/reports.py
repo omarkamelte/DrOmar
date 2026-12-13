@@ -53,10 +53,18 @@ def usage_rows(samples):
 def execution(title, samples, participants, seconds, duration_label='Duration', notes=(), footer=None):
     duration = f'{seconds:.2f}s' if seconds is not None else 'not reported'
     rows = [f'Model calls: {len(samples)} observed | {duration_label}: {duration}', *usage_rows(samples)]
-    for name, routes, feedback in participants:
+    for participant in participants:
+        name, routes, feedback = participant[:3]
         observed = ', '.join(f'{clean(model or "not reported")} (effort {clean(effort or "not reported")})'
                              for model, effort in sorted(set(routes), key=lambda r: (r[0] or '', r[1] or '')))
-        rows.append(f'{clean(name)}: {observed or "model and effort not reported"}' + (f' | {feedback}' if feedback else ''))
+        metrics = ''
+        if len(participant) > 3:
+            agent_samples, agent_seconds = participant[3:5]
+            agent_duration = f'{agent_seconds:.2f}s' if agent_seconds is not None else 'not reported'
+            # Keep coverage explicit without repeating the aggregate coverage heading.
+            agent_rows = [r.replace('Usage coverage: ', '') for r in usage_rows(agent_samples)]
+            metrics = f' | Model calls: {len(agent_samples)} observed | Duration: {agent_duration} | ' + ' | '.join(agent_rows)
+        rows.append(f'{clean(name)}: {observed or "model and effort not reported"}' + metrics + (f' | {feedback}' if feedback else ''))
     return report(title, [*rows, *notes, *([footer] if footer else [])])
 
 

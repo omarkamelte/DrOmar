@@ -116,7 +116,7 @@ def agent_report(store,project,aid=None,detail=False):
     agents=store.agents()
     with store.db() as db:
         calls=call_rows(db,project)
-        rows=db.execute("""SELECT t.agent,COUNT(DISTINCT CASE WHEN m.kind='mission' AND m.finished IS NOT NULL
+        rows=db.execute("""SELECT t.agent,AVG(t.finished-t.started) seconds,COUNT(DISTINCT CASE WHEN m.kind='mission' AND m.finished IS NOT NULL
             THEN m.id END) eligible
             FROM eo_task_runs t JOIN eo_missions m ON m.id=t.mission
             WHERE m.project=? AND t.started IS NOT NULL GROUP BY t.agent ORDER BY t.agent""",(project,))
@@ -125,7 +125,8 @@ def agent_report(store,project,aid=None,detail=False):
             key=row['agent']
             routes=[tuple(c)[1:3] for c in calls if c['agent']==key]
             feedback=satisfaction(votes(db,project,'agent',key),row['eligible'])
-            participants.append((agents.get(key,{}).get('name',key),routes,feedback))
+            participants.append((agents.get(key,{}).get('name',key),routes,feedback,
+                                 [tuple(c)[3:] for c in calls if c['agent']==key],row['seconds']))
         seconds=db.execute("""SELECT AVG(t.finished-t.started) FROM eo_task_runs t JOIN eo_missions m
             ON m.id=t.mission WHERE m.project=? AND t.started IS NOT NULL""",(project,)).fetchone()[0]
     return execution('Historical agent performance', [tuple(c)[3:] for c in calls], participants,
@@ -138,11 +139,11 @@ def usage_report(store,project,mid=None,show_calls=False,detail=False):
     agents=store.agents()
     with store.db() as db:
         calls=call_rows(db,project,mid)
-        rows=db.execute("""SELECT DISTINCT t.agent FROM eo_task_runs t JOIN eo_missions m ON m.id=t.mission
-            WHERE m.project=? AND (? IS NULL OR m.id=?) AND t.started IS NOT NULL ORDER BY t.agent""",
+        rows=db.execute("""SELECT t.agent,SUM(t.finished-t.started) seconds FROM eo_task_runs t JOIN eo_missions m ON m.id=t.mission
+            WHERE m.project=? AND (? IS NULL OR m.id=?) AND t.started IS NOT NULL GROUP BY t.agent ORDER BY t.agent""",
             (project,mid,mid))
-        participants=[(agents.get(r[0],{}).get('name',r[0]),[tuple(c)[1:3] for c in calls if c['agent']==r[0]],None)
-                      for r in rows]
+        participants=[(agents.get(r[0],{}).get('name',r[0]),[tuple(c)[1:3] for c in calls if c['agent']==r[0]],None,
+                       [tuple(c)[3:] for c in calls if c['agent']==r[0]],r['seconds']) for r in rows]
         kind=state=None
         if mid is None:
             seconds=db.execute('SELECT AVG(finished-started) FROM eo_missions WHERE project=?',(project,)).fetchone()[0]
