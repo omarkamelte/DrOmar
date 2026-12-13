@@ -3,14 +3,11 @@ from agent.delegation_provider import DelegationProvider, DelegationRouteError
 from plugins.plugin_storage import plugin_data_dir
 from .core.routing import route, effective_catalog, discover_cached_models
 from .core.store import UserStore
-from .core.identity import PLUGIN_ID
+from .core.identity import PLUGIN_ID, state_path
 
 class DrOmarDelegation(DelegationProvider):
-    def __init__(self,legacy=False):
-        super().__init__()
-        self._legacy=legacy
     @property
-    def name(self): return "engomar" if self._legacy else "dromar"
+    def name(self): return PLUGIN_ID
     def task_parameters(self, config):
         # Keep schema stable while the local roster evolves; validate on dispatch.
         return {"dromar_role":{"type":"string","description":"Enabled DrOmar role ID from session guidance."},
@@ -22,7 +19,8 @@ class DrOmarDelegation(DelegationProvider):
     def route_task(self, task, config):
         role_id=task.get("dromar_role") or task.get("engomar_role")
         if not role_id: return dict(config)
-        store=UserStore(plugin_data_dir(PLUGIN_ID)/"state.sqlite3")
+        try: store=UserStore(state_path(plugin_data_dir))
+        except RuntimeError as exc: raise DelegationRouteError(str(exc)) from exc
         role=store.agents().get(role_id)
         if not role: raise DelegationRouteError("Unknown DrOmar agent.")
         cfg=effective_catalog(store.catalog(),discover_cached_models(plugin_data_dir(PLUGIN_ID).parent.parent),self.settings(config))

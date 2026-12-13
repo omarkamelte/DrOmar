@@ -5,7 +5,7 @@ from .improvement.policy import policy, change_policy
 from .improvement.development import Development
 from .improvement.presentation import plan as evolution_plan, evidence_view, performance_view
 from .routing import EFFORTS, effective_catalog
-from .commands import normalize, agent_numbers, resolve_model
+from .commands import legacy_command, normalize, agent_numbers, resolve_model
 from .evolution import Evolution
 from .project_skills import catalog, read_skill
 from .capabilities import Capabilities
@@ -73,7 +73,7 @@ class Config:
         raise ValueError("Unknown or ambiguous agent name")
     def handle(self, project, raw):
         text=raw.strip()
-        lower=normalize(text)
+        lower=legacy_command(normalize(text))
         try:
             if lower in {"help","config dromar","config engomat"}: return self.overview()
             if lower=="show agents": return self.roster()

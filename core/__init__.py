@@ -1,1 +1,1 @@
-"""Runtime-independent EngOmar core."""
+"""Runtime-independent DrOmar core."""

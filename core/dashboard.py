@@ -85,7 +85,7 @@ class Dashboard:
             if not self.catalog.get("models"): lines.append("Next: done, sign in with /model, then Ask DrOmar.")
             elif self.principal_model!="gpt-6.3-astra" and "gpt-6.3-astra" in self.catalog.get("models",[]): lines.append("Next: done, /model gpt-6.3-astra --reasoning low, then Ask DrOmar.")
             elif not valid_model(self.principal_model): lines.append("Next: done, choose OpenAI using /model, then Ask DrOmar.")
-            else: lines.append("Next: Ask DrOmar. If not set up yet: done, /reasoning low, /delegation dromar --now (once).")
+            else: lines.append("Next: done, Ask DrOmar. Backend setup: hermes config set delegation.backend dromar (shell; restart).")
             return "\n".join(lines)
         return "\n".join([
             "="*78,"  DROMAR  |  CONFIGURATION CENTER  |  v"+VERSION,"="*78,

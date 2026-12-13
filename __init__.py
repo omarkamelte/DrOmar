@@ -13,7 +13,7 @@ from .core.session import SessionController
 from .core.store import UserStore, project_id
 from .core.config import Config
 from .core.commands import product_command, legacy_command
-from .core.identity import PLUGIN_ID
+from .core.identity import PLUGIN_ID, state_path
 from .core.reasoning import cached_efforts
 from .core.mission import Missions, planned_steps, frame, clean
 from .core.capabilities import Capabilities
@@ -28,7 +28,7 @@ LOCAL={"cli","tui","local","desktop"}
 
 def register(ctx):
     def services():
-        path=plugin_data_dir(PLUGIN_ID)/"state.sqlite3"
+        path=state_path(plugin_data_dir)
         return SessionController(path),UserStore(path)
     def scope():
         return project_id(resolve_agent_cwd())
@@ -58,7 +58,8 @@ def register(ctx):
         return Config(store,discover_cached_models(plugin_data_dir(PLUGIN_ID).parent.parent),supported,redact,cwd=resolve_agent_cwd(),project=scope(),principal_model=runtime.get('model'),principal_effort=runtime.get('reasoning_effort'))
     def command(raw_args,*,session_id="",platform="",**kwargs):
         if platform not in LOCAL: return "DrOmar supports local Hermes sessions only."
-        c,s=services()
+        try: c,s=services()
+        except RuntimeError as exc: return str(exc)
         action=raw_args.strip().casefold()
         if not session_id: return "Start a normal Hermes session first (session ID unavailable)."
         project=scope()
@@ -100,7 +101,10 @@ def register(ctx):
         return "Usage: /dromar ask|close|config|plan|evolve|status|models|agents|usage"
     def pre_llm_call(session_id="",user_message=None,platform="",parent_session_id=None,**kwargs):
         if parent_session_id or platform not in LOCAL or not session_id: return None
-        c,s=services()
+        try: c,s=services()
+        except RuntimeError as exc:
+            if isinstance(user_message,str) and legacy_command(" ".join(user_message.casefold().split())) in {"ask dromar","config dromar","evolve-plan dromar","evolve dromar"}: return {"action":"block","message":str(exc)}
+            return None
         p=scope()
         evolution=Evolution(s,supported)
         evolution.revoke(session_id)
@@ -457,10 +461,8 @@ def register(ctx):
     ctx.register_tool(name="dromar_catalog",toolset=PLUGIN_ID,schema={"name":"dromar_catalog","description":"Discover enabled agent, skill or formula metadata without loading bodies. Use role ID to narrow skills.","parameters":{"type":"object","properties":{"section":{"type":"string","enum":["agents","skills","scripts"]},"role":{"type":"string"}},"required":["section"],"additionalProperties":False}},handler=capability_catalog)
     ctx.register_tool(name="dromar_configure",toolset=PLUGIN_ID,schema={"name":"dromar_configure","description":"Interpret one explicitly requested configuration operation using a validated DrOmar command. Available only during Config AI fallback.","parameters":{"type":"object","properties":{"command":{"type":"string"}},"required":["command"],"additionalProperties":False}},handler=configure_ai)
     ctx.register_tool(name="dromar_plan",toolset=PLUGIN_ID,schema={"name":"dromar_plan","description":"Preview a short mission plan with selected agents, skills and one-line goals before delegation. No execution.","parameters":{"type":"object","properties":{"steps":{"type":"array","items":{"type":"object","properties":{"role":{"type":"string"},"skills":{"type":"array","items":{"type":"string"}},"scripts":{"type":"array","items":{"type":"string"}},"goal":{"type":"string"},"dromar_complexity":{"type":"string","enum":["quick","standard","complex"]}},"required":["role","skills","goal"]}}},"required":["steps"],"additionalProperties":False}},handler=show_mission)
-    ctx.register_command("engomar",command,description="Legacy alias for /dromar")
     ctx.register_command("dromar",command,description="DrOmar: ask, close, config, evolve, status, models, agents")
     ctx.register_delegation_provider(DrOmarDelegation())
-    ctx.register_delegation_provider(DrOmarDelegation(legacy=True))
     ctx.register_tool(name="dromar_propose",toolset=PLUGIN_ID,schema={"name":"dromar_propose","description":"Queue a reusable capability improvement during an active DrOmar task. Does not execute it.","parameters":{"type":"object","properties":{"proposal":{"type":"string","description":"Generic improvement, rationale and expected validation. No project secrets."}},"required":["proposal"],"additionalProperties":False}},handler=propose)
     for child in sorted((Path(__file__).parent/"skills").iterdir()):
         if child.is_dir() and (child/"SKILL.md").is_file():

@@ -4,7 +4,7 @@ from .evidence import Evidence,ident
 from .policy import policy
 
 # Only categories from the native tool interface are recorded; never arguments.
-FAILURE_TOOLS={"terminal","delegate_task","read_file","search_files","skill_view","engomar_calculate","engomar_skill","browser_exec","web_search"}
+FAILURE_TOOLS={"terminal","delegate_task","read_file","search_files","skill_view","dromar_calculate","dromar_skill","browser_exec","web_search"}
 def opportunity_text(kind,subject):
     if kind=="tool-failure":
         return f"Investigate repeated {subject} failures and propose a reusable prevention or recovery workflow. Use evidence; do not assume a root cause."
@@ -38,6 +38,7 @@ class Observer:
                 db.execute("INSERT INTO eo_opportunity_links VALUES (?,?,?,?)",(project,kind,subject,pid))
         return count
     def tool(self,project,name,event,status):
+        if name in {"engomar_calculate","engomar_skill"}: name="dromar_"+name[8:]
         if name in FAILURE_TOOLS and status in {"error","failed","timeout","blocked"}:
             # Approval denials and blocked actions are not errors to optimize around.
             if status=="blocked": return
