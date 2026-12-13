@@ -1,7 +1,7 @@
 name: engomar
-version: 0.8.0
-description: "EngOmar: governed local capability evolution, OpenAI role routing and Hermes integration."
-author: EngOmar
+version: 0.9.0
+description: "DrOmar: governed local capability evolution, OpenAI role routing and Hermes integration."
+author: DrOmar
 capabilities:
   - llm.provider_override
   - llm.model_override
@@ -14,10 +14,10 @@ provides_hooks:
   - subagent_stop
   - post_tool_call
 provides_tools:
-  - engomar_propose
-  - engomar_evolve
-  - engomar_calculate
-  - engomar_skill
-  - engomar_catalog
-  - engomar_configure
-  - engomar_plan
+  - dromar_propose
+  - dromar_evolve
+  - dromar_calculate
+  - dromar_skill
+  - dromar_catalog
+  - dromar_configure
+  - dromar_plan

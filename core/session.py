@@ -3,17 +3,19 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-VERSION = "0.8.0"
+from .commands import legacy_command
+
+VERSION = "0.9.0"
 GUIDANCE = (
-    "EngOmar is active for this session. Act as EngOmar, the Principal Engineer. Identify yourself as EngOmar, not Omar. "
+    "DrOmar is active for this session. Act as DrOmar, the Principal Engineer. Identify yourself as DrOmar, not Omar or EngOmar. "
     "Choose the simplest sufficient approach; reuse existing tools and skills. "
     "Keep changes focused, verify results, report failures honestly. "
     "Preserve Hermes approvals and project instructions. Avoid unnecessary model calls. "
-    "Do not change EngOmar's own code or settings during normal project work. "
+    "Do not change DrOmar's own code or settings during normal project work. "
     "Use OpenAI models only. Native child routing defaults to low reasoning. The recommended principal is the latest available Astra (prefer gpt-6.3-astra) at low effort; actual parent is controlled by native Hermes /model."
 )
-COMMANDS = {"ask engomar": "ask", "close engomar": "close",
-            "config engomar": "config", "evolve engomar": "evolve"}
+COMMANDS = {"ask dromar": "ask", "close dromar": "close",
+            "config dromar": "config", "evolve dromar": "evolve"}
 
 class SessionController:
     def __init__(self, path):
@@ -46,22 +48,22 @@ class SessionController:
                 self.set_active(sid, True)
             except ValueError as exc:
                 return str(exc)
-            return f"EngOmar is active.\nVersion: {VERSION}\nRuntime: Hermes\nSprint 5 preview: native delegation when configured. Set /reasoning low and select OpenAI in /model."
+            return f"DrOmar is active.\nVersion: {VERSION}\nRuntime: Hermes\nSprint 5 preview: native delegation when configured. Set /reasoning low and select OpenAI in /model."
         if action == "close":
             try:
                 self.set_active(sid, False)
             except ValueError as exc:
                 return str(exc)
-            return "EngOmar is inactive. Hermes normal mode restored. Prior conversation context remains; use /new for a clean context."
+            return "DrOmar is inactive. Hermes normal mode restored. Prior conversation context remains; use /new for a clean context."
         if action in {"status", ""}:
-            return f"EngOmar {VERSION}: {'active' if self.active(sid) else 'inactive'}"
+            return f"DrOmar {VERSION}: {'active' if self.active(sid) else 'inactive'}"
         if action in {"config", "evolve"}:
-            return f"{action.title()} EngOmar is not implemented in this standalone session helper; use the Hermes adapter."
-        return "Usage: /engomar ask|close|status"
+            return f"{action.title()} DrOmar is not implemented in this standalone session helper; use the Hermes adapter."
+        return "Usage: /dromar ask|close|status"
 
     def before_turn(self, sid, message):
         if isinstance(message, str):
-            action = COMMANDS.get(" ".join(message.casefold().split()))
+            action = COMMANDS.get(legacy_command(" ".join(message.casefold().split())))
             if action:
                 return {"action": "block", "message": self.command(sid, action)}
         if self.active(sid):

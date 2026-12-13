@@ -9,8 +9,8 @@ class Selection:
     allow_soft:bool=False
 
 def parse_selection(raw):
-    m=re.fullmatch(r"evolve engomar ((?:p?\d+\s+){1,5})budget (\d+)( allow-soft)?",raw.strip().casefold())
-    if not m: raise ValueError("Use Evolve EngOmar P01 budget 5000 allow-soft (see plan for IDs)")
+    m=re.fullmatch(r"evolve (?:dromar|engomar) ((?:p?\d+\s+){1,5})budget (\d+)( allow-soft)?",raw.strip().casefold())
+    if not m: raise ValueError("Use Evolve DrOmar P01 budget 5000 allow-soft (see plan for IDs)")
     ids=tuple(int(x.removeprefix("p")) for x in m[1].split())
     if len(set(ids))!=len(ids) or any(i<1 for i in ids): raise ValueError("Select distinct positive proposal IDs")
     return Selection(ids,int(m[2]),bool(m[3]))

@@ -73,7 +73,7 @@ class Dashboard:
         agents=list(self.c.agents.values());skills=self.c.skills();scripts=self.c.scripts()
         if not full:
             provider=self.catalog.get("provider") or "not available"
-            lines=["ENGOMAR | CONFIG | v"+VERSION,
+            lines=["DROMAR | CONFIG | v"+VERSION,
                    f"{sum(a['enabled'] for a in agents)}/{len(agents)} agents | {len(skills)} skills | {len(scripts)} scripts | {pending} proposals",
                    "Routing: "+provider+" / "+self.catalog.get("source","unknown"),
                    "", self.agents(),
@@ -81,14 +81,14 @@ class Dashboard:
                    "Change: setmodel agnt03 model 05 | change Reader model to terra",
                    "Auto = chooses by task; pinned = fixed; host = Hermes parent.",
                    "Skills = available references, not loaded. AI fallback: ask <request>.",
-                   "Evolution: Evolve-Plan EngOmar | show evolution | Exit: done"]
-            if not self.catalog.get("models"): lines.append("Next: done, sign in with /model, then Ask EngOmar.")
-            elif self.principal_model!="gpt-6.3-astra" and "gpt-6.3-astra" in self.catalog.get("models",[]): lines.append("Next: done, /model gpt-6.3-astra --reasoning low, then Ask EngOmar.")
-            elif not valid_model(self.principal_model): lines.append("Next: done, choose OpenAI using /model, then Ask EngOmar.")
-            else: lines.append("Next: Ask EngOmar. If not set up yet: done, /reasoning low, /delegation engomar --now (once).")
+                   "Evolution: Evolve-Plan DrOmar | show evolution | Exit: done"]
+            if not self.catalog.get("models"): lines.append("Next: done, sign in with /model, then Ask DrOmar.")
+            elif self.principal_model!="gpt-6.3-astra" and "gpt-6.3-astra" in self.catalog.get("models",[]): lines.append("Next: done, /model gpt-6.3-astra --reasoning low, then Ask DrOmar.")
+            elif not valid_model(self.principal_model): lines.append("Next: done, choose OpenAI using /model, then Ask DrOmar.")
+            else: lines.append("Next: Ask DrOmar. If not set up yet: done, /reasoning low, /delegation dromar --now (once).")
             return "\n".join(lines)
         return "\n".join([
-            "="*78,"  ENGOMAR  |  CONFIGURATION CENTER  |  v"+VERSION,"="*78,
+            "="*78,"  DROMAR  |  CONFIGURATION CENTER  |  v"+VERSION,"="*78,
             f"  Agents {sum(a['enabled'] for a in agents)}/{len(agents)} ON   |   Skills {sum(x['enabled'] for x in skills)}/{len(skills)} ON   |   Scripts {len(scripts)}   |   Pending {pending}",
             "  OpenAI only  |  on-demand skills  |  local configuration",
             "  Routing provider: "+str(self.catalog.get("provider") or "not confirmed"),"",

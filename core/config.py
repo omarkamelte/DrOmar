@@ -67,7 +67,7 @@ class Config:
         agents=self.s.agents()
         if value in agents: return value
         if value in agent_numbers(agents): return agent_numbers(agents)[value]
-        if value=="omar": return "principal-engineer"
+        if value in {"omar","engomar","dromar"}: return "principal-engineer"
         matches=[k for k,v in agents.items() if v.get("name",k).casefold()==value.casefold()]
         if len(matches)==1: return matches[0]
         raise ValueError("Unknown or ambiguous agent name")
@@ -75,7 +75,7 @@ class Config:
         text=raw.strip()
         lower=normalize(text)
         try:
-            if lower in {"help","config engomar","config engomat"}: return self.overview()
+            if lower in {"help","config dromar","config engomat"}: return self.overview()
             if lower=="show agents": return self.roster()
             if lower.startswith("show agent "):
                 aid=self.agent_id(lower[11:].strip())
@@ -83,7 +83,7 @@ class Config:
                 return "\n".join([a.get("name",aid)+" ["+aid+"]",a["description"],"Enabled: "+str(a["enabled"]),"Model policy: "+a["model"],"Thinking: "+a["reasoning"],"Skill references: "+", ".join(self.capabilities().for_role(aid))])
             if lower=="show models": return self.models()
             if lower=="show skills": return self.skills()
-            if lower in {"show proposals","evolve-plan engomar"}: return self.plan(project)
+            if lower in {"show proposals","evolve-plan dromar"}: return self.plan(project)
             if lower=="show all": return self.dashboard().overview(len(self.s.proposals(project,"pending")),HELP,full=True)
             if lower=="show metrics": return repr(self.s.metrics(project))
             if lower=="show evolution":
@@ -141,8 +141,8 @@ class Config:
                 aid=self.agent_id(aid)
                 if field=="model": value=resolve_model(value,effective_catalog(self.s.catalog(),self.advertised))
                 if aid=="principal-engineer":
-                    if field=="model" and value!="auto": return "EngOmar uses Hermes parent. Run: /model "+value+" --provider openai-codex --reasoning low"
-                    raise ValueError("Use native Hermes /model and /reasoning for EngOmar.")
+                    if field=="model" and value!="auto": return "DrOmar uses Hermes parent. Run: /model "+value+" --provider openai-codex --reasoning low"
+                    raise ValueError("Use native Hermes /model and /reasoning for DrOmar.")
                 if field=="reasoning":
                     agent=self.s.agents().get(aid)
                     if not agent: raise ValueError("Unknown agent.")
@@ -156,7 +156,7 @@ class Config:
                 return f"OK | {self.s.agents()[aid].get('name',aid)} | {field}: {value} | saved."
             if lower.startswith("propose "):
                 pid=self.s.propose(project,"user",self.redact(text[8:]))
-                return f"Proposal #{pid} queued for Evolve EngOmar."
+                return f"Proposal #{pid} queued for Evolve DrOmar."
             if lower.startswith("remember "):
                 self.s.remember(project,self.redact(text[9:]))
                 return "Project note saved locally."

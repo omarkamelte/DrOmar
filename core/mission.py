@@ -7,7 +7,7 @@ from .routing import route
 
 RULE="🔹━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━🔹"
 def frame(title,lines):
-    return "\n".join([RULE,"🔷 EngOmar | "+title,*lines,RULE])
+    return "\n".join([RULE,"🔷 DrOmar | "+title,*lines,RULE])
 
 def clean(value,limit=160):
     return " ".join(cell(value).split())[:limit]
@@ -18,14 +18,14 @@ def planned_steps(tasks,caps,catalog,principal_model=None,principal_effort=None)
     allowed_scripts={x["id"] for x in caps.query("scripts")}
     for t in tasks:
         if not isinstance(t,dict): raise ValueError("Invalid plan step")
-        aid=t.get("role",t.get("engomar_role"))
+        aid=t.get("role",t.get("dromar_role"))
         a=caps.agents.get(aid)
         if not a or not a["enabled"]: raise ValueError("Unknown or disabled role")
-        skills=t.get("skills",t.get("engomar_skills",[]));scripts=t.get("scripts",t.get("engomar_scripts",[]))
+        skills=t.get("skills",t.get("dromar_skills",[]));scripts=t.get("scripts",t.get("dromar_scripts",[]))
         if not isinstance(skills,list) or not isinstance(scripts,list) or len(skills)>12 or len(scripts)>12 or any(not isinstance(x,str) or x not in caps.for_role(aid) for x in skills) or any(not isinstance(x,str) or x not in allowed_scripts for x in scripts): raise ValueError("Unknown or disabled capability")
         goal=clean(t.get("goal",""))
         if not goal: raise ValueError("Provide a one-line goal")
-        chosen=({"model":principal_model or "not reported","reasoning_effort":principal_effort or "not reported"} if aid=="principal-engineer" else route(a,t.get("engomar_complexity",a["tier"]),catalog.get("provider"),catalog.get("models",[])))
+        chosen=({"model":principal_model or "not reported","reasoning_effort":principal_effort or "not reported"} if aid=="principal-engineer" else route(a,t.get("dromar_complexity",a["tier"]),catalog.get("provider"),catalog.get("models",[])))
         result.append({"role":aid,"name":a.get("name",aid),"model":chosen["model"],"effort":chosen["reasoning_effort"],"skills":sorted(set(skills)),"scripts":sorted(set(scripts)),"goal":goal})
     return result
 
@@ -91,14 +91,14 @@ class Mission:
         if key in self.reported_skills: return None
         self.reported_skills.add(key)
         selected={x for s in self.steps if role is None or s["role"]==role for x in s["skills"]}
-        if name in selected or "project:"+name in selected or name.removeprefix("engomar:") in selected: return None
+        if name in selected or "project:"+name in selected or name.removeprefix("dromar:").removeprefix("engomar:") in selected: return None
         self.extra_capabilities.add((role,name))
         return frame("Plan Update",["+ Skill: "+clean(name,120)])
     def child_start(self,child_id,goal,role):
         if not child_id or child_id in self.children: return
         pending=[e for e in self.expected if e["child"] is None and not e["rejected"]]
         exact=[e for e in pending if e["step"]["goal"]==clean(goal)]
-        # The native role may be 'leaf', not the EngOmar specialist ID.
+        # The native role may be 'leaf', not the DrOmar specialist ID.
         matches=exact or [e for e in pending if role in (e["step"]["role"],e["step"]["name"])]
         # Do not infer attribution from launch order or model family.
         labels={e["step"]["name"] for e in matches}
@@ -139,7 +139,7 @@ class Mission:
         return bool(self.background_ids) or any(c["status"]=="running" for c in self.children.values())
     def summary(self):
         rows=[];known=0;complete=not self.uncorrelated and not self.pending();has_numbers=False
-        subjects=[(self.session,"EngOmar","parent")]+[(sid,c["name"],c["status"]) for sid,c in self.children.items()]
+        subjects=[(self.session,"DrOmar","parent")]+[(sid,c["name"],c["status"]) for sid,c in self.children.items()]
         grouped={}
         for sid,name,status in subjects:
             req=[r for (s,_),r in self.requests.items() if s==sid]
@@ -171,7 +171,7 @@ class Mission:
         if self.pending(): rows.append("Mission still has pending background receipts.")
         rows.append(f"Total observed: {known:,} tokens" if has_numbers else "Total observed: not reported")
         rows.append("Main-loop usage only"+(" · partial / missing data" if not complete else "")+"; not a billing total.")
-        if self.new_proposals: rows.append(f"+ {self.new_proposals} improvement opportunities | Evolve-Plan EngOmar")
+        if self.new_proposals: rows.append(f"+ {self.new_proposals} improvement opportunities | Evolve-Plan DrOmar")
         return frame("Execution Summary",rows)
 
 class Missions:
@@ -251,5 +251,5 @@ class Missions:
     def usage(self,sid):
         with self.lock:
             relevant=[m for m in self.history if m.session==sid]
-            if not relevant: return "EngOmar | No mission usage recorded in this session."
+            if not relevant: return "DrOmar | No mission usage recorded in this session."
             return (self.active.get(sid) or relevant[-1]).summary()

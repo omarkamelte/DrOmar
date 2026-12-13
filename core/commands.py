@@ -3,12 +3,18 @@ import re
 from difflib import get_close_matches
 from .routing import family_rank, version_key, valid_model
 
-PRODUCT_COMMANDS=("ask engomar","close engomar","config engomar","evolve engomar","evolve-plan engomar")
+def legacy_command(text):
+    # Match command prefix only. Never rewrite proposal content or arbitrary user text.
+    return re.sub(r"^((?:ask|close|config|evolve|evolve-plan|approve|reject|feedback) )engomar(?= |$)",r"\g<1>dromar",text)
+
+PRODUCT_COMMANDS=("ask dromar","close dromar","config dromar","evolve dromar","evolve-plan dromar")
 def product_command(raw):
-    text=" ".join(raw.casefold().split())
+    text=legacy_command(" ".join(raw.casefold().split()))
     if text in PRODUCT_COMMANDS: return text,None
-    if text=="config engomat": return "config engomar",None
-    if len(text.split())!=2 or not get_close_matches(text.split()[-1],["engomar"],n=1,cutoff=.76): return None,None
+    if text in {"config engomat","config dromat"}: return "config dromar",None
+    if len(text.split())!=2: return None,None
+    if get_close_matches(text.split()[-1],["engomar"],n=1,cutoff=.76): text=text.split()[0]+" dromar"
+    if not get_close_matches(text.split()[-1],["dromar"],n=1,cutoff=.76): return None,None
     hits=get_close_matches(text,PRODUCT_COMMANDS,n=2,cutoff=.84)
     # Never autocorrect a mutating activation or evolution command.
     if len(hits)==1: return None,"Did you mean "+hits[0]+"? Type it exactly."

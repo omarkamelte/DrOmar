@@ -20,9 +20,9 @@ def plan(store,project):
         lines.append("  "+clean(r["text"],300))
         if r["note"]: lines.append("  "+clean(r["note"],180))
     if not rows: lines.append("No proposals yet. Passive observation uses no model calls.")
-    lines.extend(["View: Config EngOmar > show evidence | show performance | show draft P01",
-                  "Develop selected: /engomar evolve P01 budget 5000 allow-soft",
-                  "Approve EngOmar P01 | Reject EngOmar P01 | Feedback EngOmar good/bad",
+    lines.extend(["View: Config DrOmar > show evidence | show performance | show draft P01",
+                  "Develop selected: /dromar evolve P01 budget 5000 allow-soft",
+                  "Approve DrOmar P01 | Reject DrOmar P01 | Feedback DrOmar good/bad",
                   "Soft budget: input estimate + output caps + observed usage; a strict total cap is unavailable.",
                   "At most 2 model calls per selected proposal. No automatic development or publication."])
     return frame("Evolution Plan",lines)
@@ -48,5 +48,5 @@ def report(result):
     lines.append(f"Model calls: {result['calls']} | Reported tokens: {result['observed']:,} / {result['budget']:,} soft target")
     if result["stopped"]: lines.append("Stopped: "+clean(result["reason"]))
     if result["usage_incomplete"]: lines.append("Actual usage incomplete; reported tokens are a lower bound.")
-    lines.append("Review drafts before Approve EngOmar Pxx. Nothing published automatically.")
+    lines.append("Review drafts before Approve DrOmar Pxx. Nothing published automatically.")
     return frame("Development",lines)
