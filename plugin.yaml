@@ -1,6 +1,10 @@
 name: engomar
-version: 0.2.0
-description: "EngOmar: session-scoped engineering and native role delegation for Hermes."
+version: 0.3.0
+description: "EngOmar: local-first role routing, configuration and capability proposals for Hermes."
 author: EngOmar
 hooks:
   - pre_llm_call
+  - pre_tool_call
+  - post_api_request
+tools:
+  - engomar_propose

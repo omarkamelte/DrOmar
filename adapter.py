@@ -1,33 +1,26 @@
-"""Public Hermes delegation provider adapter. Native Hermes owns actual child execution."""
+"""Native Hermes role delegation; official defaults plus local user overrides."""
 from agent.delegation_provider import DelegationProvider, DelegationRouteError
-from .core.routing import roles, route
+from plugins.plugin_storage import plugin_data_dir
+from .core.routing import route
+from .core.store import UserStore
 
 class EngOmarDelegation(DelegationProvider):
     @property
-    def name(self):
-        return "engomar"
-
+    def name(self): return "engomar"
     def task_parameters(self, config):
-        return {
-            "engomar_role": {"type": "string", "enum": [r["id"] for r in roles()],
-                             "description": "EngOmar specialist role. Omit outside EngOmar."},
-            "engomar_complexity": {"type": "string", "enum": ["quick", "standard", "complex"],
-                                   "description": "Minimum appropriate model tier, not reasoning effort."}
-        }
-
+        # Keep schema stable while the local roster evolves; validate on dispatch.
+        return {"engomar_role":{"type":"string","description":"Enabled EngOmar role ID from session guidance."},
+                "engomar_complexity":{"type":"string","enum":["quick","standard","complex"],"description":"Minimum adequate model tier."}}
     def description(self, config):
-        return "When EngOmar is active, choose an appropriate specialist and complexity per task. " + "; ".join(r["id"] + ": " + r["description"] for r in roles())
-
+        return "For EngOmar tasks use an enabled role ID and minimum adequate complexity; omit role for ordinary Hermes tasks."
     def route_task(self, task, config):
-        role_id = task.get("engomar_role")
-        if not role_id:
-            return dict(config)  # unchanged ordinary Hermes delegation
-        role = next((r for r in roles() if r["id"] == role_id), None)
-        if not role:
-            raise DelegationRouteError("Unknown EngOmar agent.")
-        cfg = self.settings(config)
+        role_id=task.get("engomar_role")
+        if not role_id: return dict(config)
+        store=UserStore(plugin_data_dir("engomar")/"state.sqlite3")
+        role=store.agents().get(role_id)
+        if not role: raise DelegationRouteError("Unknown EngOmar agent.")
+        cfg=store.catalog() or self.settings(config)
         try:
-            return route(role, task.get("engomar_complexity", role["tier"]),
-                         cfg.get("provider"), cfg.get("models", []))
+            return route(role,task.get("engomar_complexity",role["tier"]),cfg.get("provider"),cfg.get("models",[]))
         except ValueError as exc:
             raise DelegationRouteError(str(exc)) from exc
