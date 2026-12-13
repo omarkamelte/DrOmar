@@ -96,7 +96,7 @@ class Config:
                 from .performance.metrics import agent_report
                 Ledger(self.s)
                 return agent_report(self.s,project)
-            if lower=="show performance thresholds": return json.dumps(self.s.setting("performance_thresholds",{"minimum_votes":10,"satisfaction":70,"negative_votes":3,"failures":3}))
+            if lower=="show performance thresholds": return json.dumps(self.s.setting("performance_thresholds",{"minimum_votes":10,"satisfaction":70,"negative_votes":3,"failures":3,"token_spike":2}))
             threshold=re.fullmatch(r"set perf (minimum_votes|satisfaction|negative_votes|failures|token_spike) ([0-9]+)",lower)
             if threshold:
                 key,value=threshold[1],int(threshold[2])

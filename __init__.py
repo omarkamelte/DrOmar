@@ -404,7 +404,7 @@ def register(ctx):
             m=missions.by_child.get(child_session_id)
             if m and m.project:
                 try: Ledger(services()[1]).child(m,child_session_id)
-                except sqlite3.Error: pass
+                except sqlite3.Error: m.ledger_error=True
     def subagent_stop(parent_session_id="",child_session_id="",child_status="",parent_turn_id="",child_role=None,**kwargs):
         missions.stop_child(parent_session_id,child_session_id,child_status,parent_turn_id,child_role)
         with missions.lock:
@@ -413,7 +413,7 @@ def register(ctx):
                 try:
                     ledger=Ledger(services()[1])
                     for sid in m.children:ledger.child(m,sid)
-                except sqlite3.Error: pass
+                except sqlite3.Error: m.ledger_error=True
         # Do not publish from the child's worker. Native Hermes displays completion.
     def post_tool_call(tool_name="",args=None,result=None,session_id="",status=None,**kwargs):
         # Passive observations use only allowlisted tool names and explicit statuses.
@@ -428,7 +428,7 @@ def register(ctx):
                 tracked=missions.get(session_id,kwargs.get("turn_id"))
                 if tracked and tracked.project and not tracked.summary_sent:
                     try: Ledger(services()[1]).contribution(tracked,session_id,"tool:"+tool_name,kwargs["tool_call_id"])
-                    except sqlite3.Error: pass
+                    except sqlite3.Error: tracked.ledger_error=True
         if tool_name not in {"delegate_task","skill_view","dromar_skill","dromar_calculate"}: return
         try:
             payload=json.loads(result) if isinstance(result,str) else result
@@ -462,7 +462,7 @@ def register(ctx):
                 if ":" not in original and tool_name=="skill_view" and name in project_catalog(resolve_agent_cwd()):name="project:"+name
                 if re.fullmatch(r"[a-zA-Z0-9_.:-]{1,120}",name) and m.project:
                     try: Ledger(services()[1]).skill(m,session_id,name,kwargs.get("tool_call_id") or name)
-                    except sqlite3.Error: pass
+                    except sqlite3.Error: m.ledger_error=True
                 message=m.add_skill(name,role)
             if message and session_id!=m.session:
                 m.queued_updates.append(message)

@@ -89,6 +89,11 @@ class Ledger:
             db.execute("UPDATE eo_task_runs SET status=?,finished=? WHERE mission=? AND task=? AND status='running'",(status,time.time(),m.ledger_id,digest(m.session)))
             if status=="completed":
                 db.execute("INSERT OR IGNORE INTO eo_contributions VALUES (?,?,?,?)",(m.ledger_id,digest(m.session),"response-completed","host-turn"))
+    def find(self,project,mid):
+        with self.s.db() as db:
+            row=db.execute("SELECT * FROM eo_missions WHERE project=? AND id=?",(project,mid)).fetchone()
+            if not row:raise ValueError("Unknown mission in this project")
+            return dict(row)
     def latest(self,project,session,mid=None):
         with self.s.db() as db:
             if mid is not None:
@@ -101,7 +106,7 @@ class Ledger:
         if kind not in {"mission","agent","skill","task"} or rating not in {-2,-1,1,2}:raise ValueError("Invalid rating")
         if kind=="task":
             with self.s.db() as db:
-                task=db.execute("SELECT t.mission FROM eo_task_runs t JOIN eo_missions m ON m.id=t.mission WHERE m.project=? AND t.id=? AND m.state!='running' AND m.kind='mission'",(project,int(target))).fetchone()
+                task=db.execute("SELECT t.mission FROM eo_task_runs t JOIN eo_missions m ON m.id=t.mission WHERE m.project=? AND t.id=? AND t.status NOT IN ('unlinked','rejected') AND m.state!='running' AND m.kind='mission'",(project,int(target))).fetchone()
                 if not task or mid is not None and mid!=task[0]:raise ValueError("Unknown completed task in this project")
                 mid=task[0]
         row=self.latest(project,session,mid);mid=row["id"]

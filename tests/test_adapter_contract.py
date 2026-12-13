@@ -256,3 +256,21 @@ class ContractTests(unittest.TestCase):
         self.turn("Task",turn_id="b",model="gpt-6.3-astra")
         self.assertIn("error",self.call("dromar_propose",{"proposal":"No"}))
         self.assertEqual(self.host.calls,[])
+
+    def test_performance_commands_persist_no_extra_calls(self):
+        self.configured()
+        h=self.host.hooks
+        self.turn("Read",turn_id="perf1",model="gpt-6.3-astra")
+        h["post_api_request"](session_id="s",turn_id="perf1",api_request_id="req",provider="openai-codex",model="gpt-6.3-astra",usage={"input_tokens":100,"output_tokens":20,"cached_tokens":50})
+        h["post_llm_call"](session_id="s",turn_id="perf1")
+        self.assertIn("Mission #",self.host.notices[-1])
+        self.assertIn("Vote saved",self.turn("good DrOmar")["message"])
+        self.assertIn("120 tokens",self.turn("usage all")["message"])
+        self.assertIn("history preserved",self.turn("rename Reader Ali")["message"])
+        self.assertIn("Ali (Reader)",self.turn("agent perf Ali")["message"])
+        self.assertIn("saved",self.turn("suggest Ali check sources")["message"])
+        self.assertIn("check sources",self.turn("suggestions Ali")["message"])
+        self.turn("Config DrOmar")
+        self.assertIn("saved",self.turn("setmodel Ali sol")["message"])
+        self.turn("done")
+        self.assertEqual(self.host.calls,[])

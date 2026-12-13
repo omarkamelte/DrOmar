@@ -71,7 +71,8 @@ def handle(store,project,session,raw,redact=lambda x:x,project_skills=()):
             if len(words)>2 and not show_calls:raise ValueError("Use usage, usage #ID calls or usage all")
             mid=int(words[1][1:]) if len(words)>=2 and re.fullmatch(r"#\d+",words[1]) else None
             if len(words)>=2 and mid is None:raise ValueError("Use usage #ID or usage all")
-            return usage_report(store,project,ledger.latest(project,session,mid)["id"],show_calls)
+            selected=ledger.find(project,mid) if mid is not None else ledger.latest(project,session)
+            return usage_report(store,project,selected["id"],show_calls)
         if len(words)>3:raise ValueError("Use agent perf [NAME] or skill perf [NAME]")
         return agent_report(store,project,aid(words[2]) if len(words)==3 else None) if cmd in {"agent","agents"} else skill_report(store,project,ids,skill(words[2]) if len(words)==3 else None)
     except (ValueError,KeyError) as exc:return "⚠ "+str(exc)

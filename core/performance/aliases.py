@@ -19,7 +19,7 @@ def rename(store,aid,name=None):
         name=unicodedata.normalize("NFC",name.strip())
         if not 1<=len(name)<=32 or not all(c.isalnum() or c in "_-" for c in name): raise ValueError("Use a single name (1–32 letters, digits, hyphens or underscores)")
         key=name.casefold()
-        if key in {"omar","engomar","dromar","skill","agent","all","good","bad","vgood","vbad"} or re.fullmatch(r"agnt\d+",key):raise ValueError("Reserved name")
+        if key in {"omar","engomar","dromar","skill","agent","all","good","bad","vgood","vbad","mission","task","usage","suggest","suggestions","rename","resetname","perf","global"} or re.fullmatch(r"agnt\d+",key):raise ValueError("Reserved name")
         if any(k!=aid and key in {k.casefold(),v.get("name",k).casefold(),v.get("original_name",k).casefold()} for k,v in agents.items()):raise ValueError("Name already in use")
     with store.db() as db:
         db.execute("BEGIN IMMEDIATE")

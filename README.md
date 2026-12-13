@@ -4,7 +4,7 @@
 
 **Ask. Execute. Evolve.** Local-first, self-evolving multi-agent engineering framework. Hermes first; OpenAI only in the current preview. All 17 initial roles start with low reasoning. A cheap adequate model is preferred over a larger model where possible. This is a heuristic, not a measured token saving.
 
-## Install and use (0.9.0 qualification preview)
+## Install and use (0.10.0 qualification preview)
 
 Requires Hermes with its native plugin, delegation provider and auxiliary LLM APIs. Start with a test project and review the plugin source and requested capabilities. From the terminal:
 
@@ -125,3 +125,7 @@ Default **Passive**: no extra model calls, no transcript/argument storage, no au
 Set `set evolution mode off|passive|assisted|budgeted`, `set evolution budget 5000`, `set evolution max-proposals 3` in Config. Off disables improvement observation/development. Assisted permits one optional suggestion during normal work and may incur extra model-loop tokens; explicitly opt in. Budgeted is the passive lane with manual spending controls; no unattended automatic mode. Bare `Evolve DrOmar` is read-only. Select proposal IDs in `/dromar evolve P01 budget 5000 allow-soft` (direct slash command, no parent inference). It runs at most two auxiliary calls per proposal, caps output, checks a conservative input estimate and actual reported usage before further calls, and stops on missing usage, failure, route mismatch or exhausted budget. Hermes does not expose a guaranteed total-token cap; without `allow-soft` no call is made. Host retries/overhead and input tokens can exceed the soft target; this is not a billing/quota cap. A hard-cap request fails closed.
 
 Results are reviewed **drafts**, never automatically published. Inspect `show draft P01` in Config, then `Approve DrOmar P01` or `Reject DrOmar P01`. Approval reruns existing deterministic validation and writes only to the local learned layer; user pins and official files are protected. `rollback evolution REVISION` restores the previous local state. No arbitrary executable script installation, external skill downloads, or automatic changes to plugin code. The current builder supports bounded formulas, text skills, new roles, and explicitly user-requested unlocked route tuning. A crash may leave a run locked; inspect `show evolution runs` before any recovery. No automatic retry is scheduled.
+
+## v0.10.0 — Performance and feedback
+
+Use `good`, `vgood`, `bad`, `vbad`, `agent perf`, `skill perf`, `rename Reader Ali`, `suggest Ali ...`, `usage all`. Persistent project-scoped token and feedback ledger, stable display aliases and evidence-linked suggestions. No extra model calls for recording or reports. See [Performance & feedback](docs/performance.md) for all commands, thresholds, measurement limitations and optional terminal colors.
