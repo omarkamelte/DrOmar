@@ -64,6 +64,9 @@ Restart Hermes and enter `Ask DrOmar`. Your local database is separate from the 
 
 ## Commands
 
+Use `InfoOn` to show the plan and summary, `InfoOff` to hide both, and `Info` to check the current setting. Explicit reports and accounting still work. No restart or inference is needed to change this preference.
+
+
 | Product command | Where | Purpose |
 |---|---|---|
 | Install DrOmar | shell | Install official plugin |

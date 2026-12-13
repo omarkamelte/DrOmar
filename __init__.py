@@ -9,6 +9,7 @@ from .core.performance.commands import handle as perf_command
 from .core.performance.aliases import references
 from .core.performance.analyzer import analyze
 from .core.ui.panels import render
+from .core.ui.info import info_enabled, info_command
 from .core.improvement.policy import policy
 from .core.improvement.evidence import Evidence
 from .core.improvement.observer import Observer
@@ -56,7 +57,10 @@ def register(ctx):
     def notice(message):
         if not message: return True
         try:
-            try: mode=services()[1].setting("ui_colors","icons")
+            try:
+                store=services()[1]
+                if not info_enabled(store):return True  # deliberately suppressed; no model fallback
+                mode=store.setting("ui_colors","icons")
             except (RuntimeError,sqlite3.Error):mode="icons"
             receipt=ctx.post_message(render(message,mode))
             return bool(getattr(receipt,'ok',False) or getattr(receipt,'pending',False))
@@ -72,6 +76,8 @@ def register(ctx):
         action=raw_args.strip().casefold()
         if not session_id: return "Start a normal Hermes session first (session ID unavailable)."
         project=scope()
+        display=info_command(s,raw_args)
+        if display is not None:return display
         perf=perf_command(s,project,session_id,raw_args,redact,lambda:project_catalog(resolve_agent_cwd()),explicit=True)
         if perf is not None: return render(perf,s.setting("ui_colors","icons"))
         if action=="ask":
@@ -109,7 +115,7 @@ def register(ctx):
         if action=="usage": return missions.usage(session_id)
         if action=="status" or not action: return c.command(session_id,"status")
         if action.startswith("config "): return config(s,**kwargs).handle(project,raw_args.strip()[7:])
-        return "Usage: /dromar ask|close|config|plan|evolve|status|models|agents|usage"
+        return "Usage: /dromar ask|close|config|plan|evolve|status|models|agents|usage|infoon|infooff"
     def pre_llm_call(session_id="",user_message=None,platform="",parent_session_id=None,**kwargs):
         if parent_session_id or platform not in LOCAL or not session_id: return None
         try: c,s=services()
@@ -125,6 +131,8 @@ def register(ctx):
         if info and info["project"]!=p:
             c.set_active(session_id,False);s.session(session_id,p)
         if isinstance(user_message,str):
+            display=info_command(s,user_message)
+            if display is not None:return {"action":"block","message":display}
             normalized=legacy_command(" ".join(user_message.casefold().split()))
             recognized,tip=product_command(user_message)
             if tip: return {"action":"block","message":tip}
@@ -195,6 +203,9 @@ def register(ctx):
         enabled=[r for r in s.agents().values() if r["enabled"]]
         descriptions="; ".join(r.get("name",r["id"])+" ["+r["id"]+"]: "+r["description"] for r in enabled)
         result["context"]+="\nAvailable agents: "+descriptions+"\nIdentify yourself as DrOmar. Handle trivial questions directly. For a primary read/extract/summarize task on local files or a specified document/repository URL, prefer one enabled Reader delegation (WebSearcher for finding public sources); avoid repeating its reads. If Reader is unavailable or lacks the needed access, use an appropriate enabled role or direct fallback. Respect explicit agent requests. For a mission call dromar_plan with selected steps before substantive execution. DrOmar renders its own plan and change notices; NEVER repeat them in commentary or the final answer. If delivery is explicitly unavailable, use the tool-provided fallback once. Let Hermes display normal activity. Only return the requested answer, not a second execution report. Do not use grep, logs or extra tools to verify model/token statistics; the plugin reports observed usage separately. If the task requires actual model/effort and the receipt is missing, state that briefly. Do not wait for extra approval unless otherwise required. Before choosing specialist skills or reusable scripts, query dromar_catalog for the role or scripts. Choose only relevant enabled IDs; use dromar_skills and dromar_scripts on the delegate task if useful. Do not load entire libraries. Use native skill_view for bundled " + PLUGIN_ID + ":ID or trusted project IDs and references, dromar_skill for learned text skills. Project rules override generic guidance; do not bypass native trust or quarantine. Use registered formulas with dromar_calculate. Do not perform extra work for self-improvement. Show actual route receipts, not guessed usage."
+        if not info_enabled(s):
+            result["context"]=result["context"].replace("For a mission call dromar_plan with selected steps before substantive execution.","Information display is OFF: do not call dromar_plan just to show a plan; still route and execute correctly.")
+        result["context"]+=" Keep progress commentary brief and factual when the host supports it; describe actual actions (Reading, Reviewing, Summarizing), not private reasoning. Do not duplicate native tool activity or emit decorative progress messages."
         refs=references(s.agents(),user_message) if not continuation else []
         if refs:result["context"]+="\nExplicit user agent references (stable IDs): "+", ".join(refs)+". Respect enabled status and native approvals; a mention is not permission to bypass them."
         if policy(s).mode=="assisted": result["context"]+=" If you already noticed a reusable improvement during this task, you may record at most one concise proposal using dromar_propose; no extra analysis or calls solely for improvement."

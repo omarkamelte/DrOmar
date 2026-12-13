@@ -32,9 +32,9 @@ def signature(step):
     return (step["role"],step["model"],step["effort"],tuple(step["skills"]),tuple(step["scripts"]))
 
 def step_line(step):
-    skills=", ".join(step["skills"]) or "none"
+    skills=" | Skills: "+", ".join(step["skills"]) if step["skills"] else ""
     scripts=" | Scripts: "+", ".join(step["scripts"]) if step["scripts"] else ""
-    return f"👤 {step['name']} | {step['model']} | {step['effort']} | Skills: {skills}{scripts}\n  {step['goal']}"
+    return f"{step['name']} | {step['model']} | {step['effort']}{skills}{scripts}\n  {step['goal']}"
 
 def mission_preview(tasks,caps,catalog):
     return frame("Mission Plan",[step_line(s) for s in planned_steps(tasks,caps,catalog)])
@@ -178,14 +178,14 @@ class Mission:
             return f"{sum(nums):,}"+("+" if len(nums)<len(values) else "") if nums else "not reported"
         req=list(self.requests.values())
         if req:rows.append("In "+observed_field([r[1] for r in req])+" | Out "+observed_field([r[2] for r in req])+" | Cache "+observed_field([self.cache_fields.get(k) for k in self.requests]))
-        if not complete:rows.append("⚠ Partial / missing data")
+        if not complete:rows.append("⚠ partial / missing data")
         rows.append("Observed usage; not a quota/billing total.")
         if self.new_proposals: rows.append(f"+ {self.new_proposals} improvement opportunities | Evolve-Plan DrOmar")
         if self.receipt_conflicts:rows.append("⚠ Conflicting usage receipts; first reported values retained.")
         if self.ledger_error:rows.append("⚠ Persistent ledger may be incomplete; local database write failed.")
         if self.ledger_id:
             rows.insert(0,f"Mission #{self.ledger_id}")
-            rows.append("😄 vgood | 👍 good | 👎 bad | 😡 vbad")
+            rows.append("Rate: vgood / good / bad / vbad")
         return frame("Execution Summary",rows)
 
 class Missions:

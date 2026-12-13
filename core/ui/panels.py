@@ -1,7 +1,15 @@
 from .icons import ICONS
-RULE="🔹━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━🔹"
+RULE="────────────────────────────────────────"
 def frame(title,lines):
-    return "\n".join([RULE,ICONS["brand"]+" DrOmar | "+title,*lines,RULE])
+    # One visual anchor per panel. Preserve warnings, failures and rating choices.
+    decorative=("👤 ","🪙 ","✅ ","📘 ","🧩 ","📊 ","⚙ ","⏱ ")
+    def quiet(line):
+        for symbol in decorative:
+            if line.lstrip().startswith(symbol):
+                n=len(line)-len(line.lstrip())
+                return line[:n]+line[n+len(symbol):]
+        return line
+    return "\n".join([RULE,ICONS["brand"]+" DrOmar | "+title,*(quiet(line) for line in lines),RULE])
 
 def render(text,mode="icons"):
     """Optional fixed ANSI styling; plain colored emoji are the default."""

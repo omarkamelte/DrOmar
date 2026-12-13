@@ -18,6 +18,12 @@ Run after Ask DrOmar (or in Config DrOmar). All are local deterministic commands
 
 The four ratings map to +2,+1,-1,-2. Satisfaction is positive direct ratings / all direct ratings. Score is weighted mean. A mission-wide rating does not vote on every participant; task-specific votes and agent-specific votes are displayed separately. Unrated is not positive. A task completion or a successful tool callback is not proof of accuracy or contribution value.
 
+## Information display
+
+`InfoOn` (default) shows the automatic plan, plan changes and summary. `InfoOff` hides those notices, not the native Hermes progress or requested reports. `Info` shows the current state. These exact commands (also `/dromar infoon` and `/dromar infooff`) are local, persistent per installation and require no model calls or restart. Accounting, votes, routing and improvement observation continue in either mode.
+
+The panels have one brand icon, quiet separators and warnings only when relevant. Native Hermes tool progress and commentary are not replaced. For a quieter terminal, use PowerShell: `hermes config set display.tool_progress new`, `hermes config set display.show_commentary true`, optionally `hermes config set display.show_reasoning false`. These are Hermes settings, not controlled by InfoOff. The host determines notice placement and delivery order; no in-place rendering or end-of-stream ordering guarantee is made by the plugin.
+
 ## Compact reports (default)
 
 - `usage`: latest mission totals with Input, Output and Cache.
