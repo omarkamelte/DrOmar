@@ -31,7 +31,7 @@ def usage_line(u):
 def compact_breakdown(u):
     # Provider input may be exclusive or inclusive of cache. Do not infer a universal convention.
     def part(k):
-        return token(u[k])+("+" if u[k] is not None and u[k+"_measured"]<u["calls"] else "")
+        return token(u[k])+("+" if u[k] is not None and u[("cache" if k=="cached" else k)+"_measured"]<u["calls"] else "")
     return f"In {part('input')} | Out {part('output')} | Cache {part('cached')}"
 
 def details(u):
