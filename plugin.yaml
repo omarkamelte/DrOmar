@@ -1,0 +1,6 @@
+name: engomar
+version: 0.1.0
+description: "EngOmar: session-scoped engineering orchestration for Hermes."
+author: EngOmar
+hooks:
+  - pre_llm_call

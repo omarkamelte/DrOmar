@@ -1,23 +1,51 @@
 # EngOmar
 
-Self-evolving multi-agent engineering framework. Hermes first, OpenAI only in v1.
+**Ask. Execute. Evolve.** A local-first multi-agent engineering framework, Hermes first. OpenAI only in v1. All initial agent reasoning defaults to low; avoid extra inference where deterministic tools suffice.
 
-**Ask. Execute. Evolve.**
+## Sprint 1 preview (v0.1.0)
 
-EngOmar is a local-first orchestration layer, not an inference provider. Hermes owns authentication, model calls, context, prompt caching and native tool approvals. No credentials or project conversations are uploaded by EngOmar. All initial agents use low reasoning; routing should prefer the lowest-cost available appropriate OpenAI model and escalate only within explicit user policy.
+Requires a current Hermes version supporting native plugin commands and blocking pre_llm_call hooks. Install from PowerShell (or your normal Hermes shell):
+```powershell
+hermes plugins install omarkamelte/EngOmar
+hermes plugins enable engomar
+hermes plugins list
+```
+Review Hermes' trust prompts. Restart Hermes after installation. Select your available OpenAI or OpenAI Codex model via /model, then /reasoning low. EngOmar uses Hermes credentials, context, cache, and tools. It does not request API keys or store transcripts.
 
-## Sprint roadmap
+Inside a local Hermes session:
+```text
+Ask EngOmar
+```
+Expected: EngOmar is active. Try a normal project prompt, then:
+```text
+Close EngOmar
+```
+If literal commands do not intercept on your Hermes build, try /engomar ask, /engomar status, /engomar close. If neither works, inspect the plugin list/doctor. No session ID means activation refuses. New sessions start inactive; resuming the same session preserves activation. Prior injected context can remain after Close; /new clears the conversation.
 
-| Sprint | Target version | Runnable delivery |
+For Install EngOmar and Update EngOmar, the portable equivalents are the native Hermes plugin commands:
+```powershell
+hermes plugins update engomar
+```
+Optional PowerShell wrapper: download/inspect EngOmar.psm1 from the repository, Import-Module its path, then Install-EngOmar or Update-EngOmar. No shell profile changes. On Windows commands are hyphenated to avoid overwriting existing shell commands.
+
+For a pinned sprint preview, use hermes plugins install omarkamelte/EngOmar --ref FULL_COMMIT_SHA; a pinned install is upgraded by explicitly selecting a new SHA. User state resides in Hermes plugin-data/engomar/state.sqlite3, not the plugin checkout. The plugin manager handles source/consent and official updates; release signatures and migrations are future gates.
+
+## Five cumulative sprints
+| Sprint | Version | Runnable target |
 |---|---|---|
-| 1 | 0.1.0 | Install/update, session activation and close, doctor, smoke tests |
-| 2 | 0.2.0 | Agent registry, OpenAI model discovery/routing, skill selection and delegation |
-| 3 | 0.3.0 | Config, user overrides, proposals, project-scoped knowledge and metrics |
-| 4 | 0.4.0 | Evolve: review, stage, validate and publish local improvements with rollback |
-| 5 | 1.0.0 | Cross-platform qualification, security, documentation, stable distribution |
+| 1 | 0.1.0 | Install/update, activation/close, status |
+| 2 | 0.2.0 | Agent registry, OpenAI route selection, delegation, skills |
+| 3 | 0.3.0 | Config, overrides, proposals, knowledge and metrics |
+| 4 | 0.4.0 | Evolve with staged validation and rollback |
+| 5 | 1.0.0 | Qualification and stable public distribution |
 
-Future: Codex and Claude Code adapters after Hermes acceptance; additional providers only after v1. No fork of Hermes required.
+See [sprint gates](docs/sprints.md). Future versions: Codex then Claude Code adapters; additional model providers only after v1. No Hermes fork. Official code is separate from local data; no automatic publication of user data. No model is retrained.
 
-Official commands: Install EngOmar and Update EngOmar (shell); Ask EngOmar, Close EngOmar, Config EngOmar, Evolve EngOmar (Hermes session). A portable CLI and slash aliases are permitted compatibility paths. The official package is separate from local state and user overrides. An update never replaces learned capabilities. Evolution never changes official code or increases privileges.
+## Verification
+```text
+python -m unittest discover -s tests -v
+hermes plugins doctor engomar
+```
+Live smoke test: Ask, normal prompt, Close, normal prompt, open a fresh session, check inactive. Test update and resume separately. This is a preview, not a certified production release: the authoring environment did not contain a live Hermes instance. Sprint 1 supplies session guidance only, not enforced multi-agent routing. Config/Evolve explicitly report unsupported. No claims about token savings until measured.
 
-Status: initial repository. No sprint is accepted until its automated tests and documented Hermes smoke test pass. See sprint branches for runnable previews.
+Reference: https://hermesagent.com/docs/developer-guide/plugins ; https://hermesagent.com/docs/user-guide/features/hooks ; https://hermesagent.com/docs/user-guide/features/plugins .
