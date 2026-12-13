@@ -1,5 +1,5 @@
 name: engomar
-version: 0.7.0
+version: 0.7.1
 description: "EngOmar: governed local capability evolution, OpenAI role routing and Hermes integration."
 author: EngOmar
 capabilities:
@@ -10,6 +10,9 @@ provides_hooks:
   - pre_tool_call
   - post_api_request
   - post_llm_call
+  - subagent_start
+  - subagent_stop
+  - post_tool_call
 provides_tools:
   - engomar_propose
   - engomar_evolve

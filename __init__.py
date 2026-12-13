@@ -6,7 +6,7 @@ from .core.store import UserStore, project_id
 from .core.config import Config
 from .core.commands import product_command
 from .core.reasoning import cached_efforts
-from .core.mission import mission_preview
+from .core.mission import Missions, planned_steps, frame, clean
 from .core.capabilities import Capabilities
 from .core.project_skills import catalog as project_catalog, role_skills
 from .core.routing import discover_cached_models, effective_catalog, route, PROVIDERS, valid_model
@@ -36,7 +36,13 @@ def register(ctx):
             return None
     fallback_sessions=set()
     consumed_config=set()
-    plans={}
+    missions=Missions()
+    def notice(message):
+        if not message: return True
+        try:
+            receipt=ctx.post_message(message)
+            return bool(getattr(receipt,'ok',False) or getattr(receipt,'pending',False))
+        except (AttributeError,RuntimeError,TypeError): return False
     def model_catalog(store):
         return effective_catalog(store.catalog(),discover_cached_models(plugin_data_dir("engomar").parent.parent))
     def config(store,**runtime):
@@ -58,7 +64,7 @@ def register(ctx):
             c.command(session_id,"ask")
             ready=sum(1 for agent in s.agents().values() if agent["enabled"])
             recommendation="\nRecommended leader: /model gpt-6.3-astra --reasoning low" if model!="gpt-6.3-astra" and "gpt-6.3-astra" in cat["models"] else ""
-            return f"EngOmar active | {ready} agents | Low default.\nNext: type your task. Configure /delegation engomar --now once if needed."+recommendation
+            return f"EngOmar active | {ready} agents | Low default.\nNext: type your task."+recommendation
         if action=="close":
             Evolution(s,supported).revoke(session_id)
             s.session(session_id,project)
@@ -83,7 +89,6 @@ def register(ctx):
         evolution.revoke(session_id)
         fallback_sessions.discard(session_id)
         consumed_config.discard(session_id)
-        plans.pop(session_id,None)
         info=s.session_info(session_id)
         if info and info["project"]!=p:
             c.set_active(session_id,False);s.session(session_id,p)
@@ -118,15 +123,29 @@ def register(ctx):
         reported_model=kwargs.get("model")
         if (reported_provider and isinstance(reported_provider,str) and reported_provider not in PROVIDERS) or (isinstance(reported_model,str) and reported_model and not valid_model(reported_model)):
             return {"action":"block","message":"EngOmar preview requires an OpenAI principal. Select an OpenAI model via /model or Close EngOmar."}
+        # A background completion may resume the parent's mission in a new
+        # turn. Reuse only a host-marked continuation; never merge a new
+        # ordinary user request merely because it shares the session.
+        continuation=bool(kwargs.get("internal") is True or kwargs.get("is_internal") is True or kwargs.get("background_completion") is True)
+        missions.begin(session_id,kwargs.get("turn_id"),reported_model,continuation=continuation)
         result=c.before_turn(session_id,user_message)
         enabled=[r for r in s.agents().values() if r["enabled"]]
         descriptions="; ".join(r.get("name",r["id"])+" ["+r["id"]+"]: "+r["description"] for r in enabled)
-        result["context"]+="\nAvailable agents: "+descriptions+"\nIdentify yourself as EngOmar. Handle simple requests directly; delegate only justified independent work. Before executing a multi-agent mission, call engomar_plan with the intended steps and show the same compact plan as a user-visible preamble (one line per agent, skills and task). Do not wait for approval unless the underlying task requires it. If scope changes, show a revised plan before new delegation. Before choosing specialist skills or reusable scripts, query engomar_catalog for the role or scripts. Choose only relevant enabled IDs; use engomar_skills and engomar_scripts on the delegate task if useful. Do not load entire libraries. Use native skill_view for bundled engomar:ID or trusted project IDs and references, engomar_skill for learned text skills. Project rules override generic guidance; do not bypass native trust or quarantine. Use registered formulas with engomar_calculate. Record reusable improvement proposals with engomar_propose; only the user can authorize Evolve. Show actual route receipts, not guessed usage."
+        result["context"]+="\nAvailable agents: "+descriptions+"\nIdentify yourself as EngOmar. Handle simple requests directly; delegate only justified independent work. For a mission call engomar_plan with selected steps before substantive execution. EngOmar renders its own plan and change notices; NEVER repeat them in commentary or the final answer. If delivery is explicitly unavailable, use the tool-provided fallback once. Let Hermes display normal activity. Only return the requested answer, not a second execution report. Do not use grep, logs or extra tools to verify model/token statistics; the plugin reports observed usage separately. If the task requires actual model/effort and the receipt is missing, state that briefly. Do not wait for extra approval unless otherwise required. Before choosing specialist skills or reusable scripts, query engomar_catalog for the role or scripts. Choose only relevant enabled IDs; use engomar_skills and engomar_scripts on the delegate task if useful. Do not load entire libraries. Use native skill_view for bundled engomar:ID or trusted project IDs and references, engomar_skill for learned text skills. Project rules override generic guidance; do not bypass native trust or quarantine. Use registered formulas with engomar_calculate. Record reusable improvement proposals with engomar_propose; only the user can authorize Evolve. Show actual route receipts, not guessed usage."
         return result
     def pre_tool_call(tool_name="",args=None,session_id="",**kwargs):
         args=args or {}
         if session_id in fallback_sessions and tool_name!="engomar_configure": return {"action":"block","message":"Config AI fallback may only use engomar_configure."}
-        if tool_name not in {"delegate_task","skill_view","engomar_propose","engomar_evolve","engomar_calculate","engomar_skill","engomar_catalog","engomar_configure","engomar_plan"}: return None
+        managed={"delegate_task","skill_view","engomar_propose","engomar_evolve","engomar_calculate","engomar_skill","engomar_catalog","engomar_configure","engomar_plan"}
+        m=missions.active.get(session_id)
+        if tool_name not in managed:
+            # No work-plan gate for capability discovery or unrelated sessions.
+            if m and not m.summary_sent and tool_name not in {"tool_search","tool_describe","tool_details","clarify","todo"}:
+                with missions.lock:
+                    if not m.sent:
+                        m.sent=True
+                        notice(frame("Mission Plan",["EngOmar | "+clean(m.model)+" | Skills: none","  Handle the request directly."]))
+            return None
         c,s=services()
         if tool_name in {"engomar_propose","engomar_evolve","engomar_calculate","engomar_skill","engomar_catalog","engomar_plan"} and not c.active(session_id):
             return {"action":"block","message":"Activate EngOmar first; parent may submit child proposals."}
@@ -137,6 +156,7 @@ def register(ctx):
             if isinstance(name,str) and name.startswith("engomar:") and name.split(":",1)[1] in s.disabled_skills():
                 return {"action":"block","message":"This EngOmar skill is disabled by the user."}
         if tool_name=="delegate_task":
+            if args.get("action") in {"list","steer","stop","continue"}: return None
             tasks=args.get("tasks") or [args]
             if not isinstance(tasks,list): return None
             selected=[x for x in tasks if isinstance(x,dict) and x.get("engomar_role")]
@@ -166,16 +186,16 @@ def register(ctx):
                     agent=caps.agents[role]
                     copy["context"]=prior+"\nEngOmar agent: "+agent.get("name",role)+". "+agent["description"]+"\nSelected skill IDs: "+(", ".join(skill_ids) or "none")+". Selected formula IDs: "+(", ".join(script_ids) or "none")+". Load only needed selected skills via native skill_view (bundled engomar:ID, trusted project plain ID) or engomar_skill for learned text; use engomar_calculate for selected formulas. Respect approvals and trust checks. Do not load unrelated skill bodies. Report actual results."
                     changed.append(copy)
-                announced=plans.get(session_id,[])
-                def planned(task):
-                    return any(step.get("role")==task.get("engomar_role") and set(task.get("engomar_skills",[]))<=set(step.get("skills",[])) and set(task.get("engomar_scripts",[]))<=set(step.get("scripts",[])) and step.get("goal")==task.get("goal") for step in announced)
-                if not all(planned(task) for task in tasks):
-                    # Native clients vary in whether plugin notices are live. The plan tool
-                    # is the preferred path; a fallback notice still reflects real dispatch.
-                    try:
-                        preview=mission_preview(tasks,caps,model_catalog(s))
-                        if callable(getattr(ctx,"post_message",None)): ctx.post_message(preview)
-                    except (ValueError,RuntimeError,TypeError): pass
+                try:
+                    steps=planned_steps(tasks,caps,model_catalog(s))
+                    with missions.lock:
+                        mission=missions.active.get(session_id)
+                        if mission is None or mission.summary_sent:
+                            mission=missions.begin(session_id,kwargs.get("turn_id"),kwargs.get("model"))
+                        message=mission.dispatch(steps)
+                    notice(message)
+                except (ValueError,TypeError,KeyError,AttributeError) as exc:
+                    return {"action":"block","message":"EngOmar plan: "+str(exc)}
                 if isinstance(args.get("tasks"),list):
                     return {"action":"modify","args":{**args,"tasks":changed}}
                 return {"action":"modify","args":changed[0]}
@@ -269,29 +289,70 @@ def register(ctx):
         if not c.active(session_id) or s.session_info(session_id).get("project")!=scope():
             return json.dumps({"error":"Ask EngOmar first"})
         try:
-            tasks=args.get("steps",[])
-            message=mission_preview(tasks,Capabilities(s,resolve_agent_cwd(),scope()),model_catalog(s))
-            posted=False
-            if callable(getattr(ctx,"post_message",None)):
-                try:
-                    receipt=ctx.post_message(message)
-                    posted=bool(getattr(receipt,"ok",False))
-                except (RuntimeError,TypeError,AttributeError): pass
-            plans[session_id]=tasks
-            return json.dumps({"plan":message,"notice_posted":posted,"instruction":"Show the plan as a visible preamble before dispatch, especially if notice_posted is false."},ensure_ascii=False)
+            steps=planned_steps(args.get("steps",[]),Capabilities(s,resolve_agent_cwd(),scope()),model_catalog(s))
+            with missions.lock:
+                m=missions.active.get(session_id)
+                if m is None or m.summary_sent: m=missions.begin(session_id,kwargs.get("turn_id"),kwargs.get("model"))
+                message=m.preview(steps)
+            if not message: return json.dumps({"ok":True,"notice_posted":False,"unchanged":True,"instruction":"Plan unchanged; do not repeat."})
+            posted=notice(message)
+            result={"ok":True,"notice_posted":posted,"instruction":"Continue without repeating the plan."}
+            if not posted:
+                result["fallback"]=message
+                result["instruction"]="Notice unavailable. Display fallback once, then continue."
+            return json.dumps(result,ensure_ascii=False)
         except (ValueError,KeyError,TypeError,AttributeError) as exc: return json.dumps({"error":str(exc)})
-    def post_llm_call(session_id="",**kwargs):
+    def subagent_start(parent_session_id="",parent_turn_id="",child_session_id="",child_role=None,child_goal="",**kwargs):
+        missions.start_child(parent_session_id,parent_turn_id,child_session_id,child_goal,child_role)
+    def subagent_stop(parent_session_id="",child_session_id="",child_status="",**kwargs):
+        missions.stop_child(parent_session_id,child_session_id,child_status)
+        # Do not publish from the child's worker. Native Hermes displays completion.
+    def post_tool_call(tool_name="",args=None,result=None,session_id="",status=None,**kwargs):
+        if tool_name not in {"skill_view","engomar_skill","engomar_calculate"}: return
+        try:
+            payload=json.loads(result) if isinstance(result,str) else result
+        except (ValueError,TypeError): return
+        if not isinstance(payload,dict) or payload.get("error") or status in {"error","blocked","failed","interrupted"} or payload.get("success") is False: return
+        args=args or {}
+        name=args.get("id") if tool_name!="skill_view" else args.get("name",args.get("skill_name"))
+        if not isinstance(name,str) or not name: return
+        with missions.lock:
+            m=missions.get(session_id)
+            if not m or m.summary_sent: return
+            role=m.children.get(session_id,{}).get("role")
+            if tool_name=="engomar_calculate":
+                key="script:"+name
+                if key in m.reported_skills: return
+                m.reported_skills.add(key)
+                message=None if any(name in step["scripts"] and (role is None or step["role"]==role) for step in m.steps) else frame("Plan Update",["+ Script: "+clean(name,120)])
+            else:
+                message=m.add_skill(name,role)
+            if message and session_id!=m.session:
+                m.queued_updates.append(message)
+                return
+        notice(message)
+    def post_llm_call(session_id="",turn_id="",**kwargs):
         if session_id:
-            fallback_sessions.discard(session_id); consumed_config.discard(session_id); plans.pop(session_id,None)
+            fallback_sessions.discard(session_id); consumed_config.discard(session_id)
             _,s=services(); Evolution(s,supported).revoke(session_id)
-    def post_api_request(session_id="",api_request_id="",provider="",model="",usage=None,api_duration=None,**kwargs):
+            with missions.lock:
+                m=missions.active.get(session_id)
+                updates=list(m.queued_updates) if m else []
+                if m: m.queued_updates.clear()
+            for update in updates: notice(update)
+            notice(missions.finish(session_id,turn_id))
+    def post_api_request(session_id="",turn_id="",api_request_id="",provider="",model="",response_model="",usage=None,api_duration=None,**kwargs):
         c,s=services()
+        missions.record(session_id,turn_id,api_request_id,response_model or model,usage)
         if c.active(session_id):
-            s.record(s.session_info(session_id).get("project"),api_request_id,provider,model,usage,api_duration)
+            s.record(s.session_info(session_id).get("project"),api_request_id,provider,response_model or model,usage,api_duration)
     ctx.register_hook("pre_llm_call",pre_llm_call)
     ctx.register_hook("pre_tool_call",pre_tool_call)
     ctx.register_hook("post_api_request",post_api_request)
     ctx.register_hook("post_llm_call",post_llm_call)
+    ctx.register_hook("subagent_start",subagent_start)
+    ctx.register_hook("subagent_stop",subagent_stop)
+    ctx.register_hook("post_tool_call",post_tool_call)
     ctx.register_auxiliary_task("engomar_evolution",display_name="EngOmar evolution",description="Bounded capability development and review",defaults={"reasoning_effort":"low","fallback_chain":[]})
     ctx.register_tool(name="engomar_evolve",toolset="engomar",schema={"name":"engomar_evolve","description":"Run one explicit user-authorized local evolution batch. No arguments.","parameters":{"type":"object","properties":{},"additionalProperties":False}},handler=evolve)
     ctx.register_tool(name="engomar_calculate",toolset="engomar",schema={"name":"engomar_calculate","description":"Execute an approved bounded arithmetic formula. Config show scripts lists IDs.","parameters":{"type":"object","properties":{"id":{"type":"string"},"inputs":{"type":"object","additionalProperties":{"type":"number"}}},"required":["id","inputs"]}},handler=formula)
