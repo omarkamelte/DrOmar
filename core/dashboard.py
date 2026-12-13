@@ -68,6 +68,19 @@ class Dashboard:
         return result+"\nAdvertised is not verified entitlement. Auto routes are predictions, not usage receipts."
     def overview(self,pending,help_text,full=False):
         agents=list(self.c.agents.values());skills=self.c.skills();scripts=self.c.scripts()
+        if not full:
+            provider=self.catalog.get("provider") or "not available"
+            lines=["ENGOMAR | CONFIG | v"+VERSION,
+                   f"{sum(a['enabled'] for a in agents)}/{len(agents)} agents | {len(skills)} skills | {len(scripts)} scripts | {pending} proposals",
+                   "Routing: "+provider+" / "+self.catalog.get("source","unknown"),
+                   "", self.agents(),
+                   "", "Details: show skills | show scripts | show models | show all",
+                   "Change: set Developer model MODEL | disable agent NAME",
+                   "Plan: Evolve-Plan EngOmar | Exit: done"]
+            if not self.catalog.get("models"): lines.append("Next: done, sign in with /model, then Ask EngOmar.")
+            elif not valid_model(self.principal_model): lines.append("Next: done, choose OpenAI using /model, then Ask EngOmar.")
+            else: lines.append("Next: Ask EngOmar. If not set up yet: done, /reasoning low, /delegation engomar --now (once).")
+            return "\n".join(lines)
         return "\n".join([
             "="*78,"  ENGOMAR  |  CONFIGURATION CENTER  |  v"+VERSION,"="*78,
             f"  Agents {sum(a['enabled'] for a in agents)}/{len(agents)} ON   |   Skills {sum(x['enabled'] for x in skills)}/{len(skills)} ON   |   Scripts {len(scripts)}   |   Pending {pending}",
