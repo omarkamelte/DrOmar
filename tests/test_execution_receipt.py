@@ -11,12 +11,12 @@ class ExecutionReceiptTests(unittest.TestCase):
             'prompt_tokens': 100, 'completion_tokens': 40,
             'prompt_tokens_details': {'cached_tokens': 60},
             'completion_tokens_details': {'reasoning_tokens': 20},
-        })
+        }, effort='medium')
         mission.record('parent', '1', 'actual', None)
         receipt = missions.finish('parent', 'turn')
-        for text in ('Input: 100', 'Cached: 60', 'Uncached: 40', 'Output: 40',
-                     'Reasoning tokens: 20', 'Total observed: 140', 'Model calls: 1',
-                     'Duration:', 'actual', 'Requested model: requested'):
+        for text in ('Total input: 100 (71.4%)', 'Cached input: 60 (42.9%)',
+                     'Uncached input: 40 (28.6%)', 'Output: 40 (28.6%)',
+                     'Total: 140 tokens', 'Model calls: 1', 'Duration:', 'actual (effort medium)'):
             self.assertIn(text, receipt)
         self.assertIsNone(missions.finish('parent', 'turn'))
 
@@ -32,4 +32,4 @@ class ExecutionReceiptTests(unittest.TestCase):
         missions = Missions()
         mission = missions.begin('parent', 'turn', 'requested')
         mission.record('parent', '1', None, {'input_tokens': 100, 'output_tokens': 20})
-        self.assertIn('Uncached: not reported', mission.summary())
+        self.assertIn('Uncached input: not reported', mission.summary())

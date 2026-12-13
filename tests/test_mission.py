@@ -11,8 +11,8 @@ class MissionTests(unittest.TestCase):
         m.record("p","r","gpt-6.3-astra",{"input_tokens":100})
         summary=ms.finish("p","t")
         self.assertIn("without linked child receipt",summary)
-        self.assertIn("100 tokens (partial)",summary)
-        self.assertIn("Total observed: 100 tokens",summary)
+        self.assertIn("Total input: 100",summary)
+        self.assertIn("Total: not reported",summary)
     def test_duplicate_goal_and_real_second_execution(self):
         m=Mission("p","t","gpt-6.3-astra")
         self.assertIn("Mission Plan",m.preview([step()]))
@@ -30,7 +30,7 @@ class MissionTests(unittest.TestCase):
         ms=Missions();m=ms.begin("p","t","gpt-6.3-astra")
         m.dispatch([step()],"a");m.receipt("a",{"error":"blocked"},"blocked")
         summary=ms.finish("p","t")
-        self.assertNotIn("Reader |",summary)
+        self.assertNotIn("Reader:",summary)
         self.assertNotIn("without linked child",summary)
     def test_async_missions_are_not_merged_without_correlation(self):
         ms=Missions()

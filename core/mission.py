@@ -1,17 +1,12 @@
 """Mission presentation and per-agent usage, independent of model-generated answers."""
 from collections import Counter
 from time import monotonic
-from .usage import breakdown, number, uncached
+from .usage import breakdown
+from .ui.reports import clean, execution, report
 from threading import RLock
 from uuid import uuid4
-from .dashboard import cell
 from .routing import route
 
-from .ui.panels import frame, RULE
-from .ui.icons import ICONS
-
-def clean(value,limit=160):
-    return " ".join(cell(value).split())[:limit]
 
 def planned_steps(tasks,caps,catalog,principal_model=None,principal_effort=None):
     if not isinstance(tasks,list) or not 1<=len(tasks)<=12: raise ValueError("Plan requires 1–12 steps")
@@ -37,7 +32,7 @@ def step_line(step):
     return f"{step['goal']} — {step['name']} (requested: {step['model']}, {step['effort']})"
 
 def mission_preview(tasks,caps,catalog):
-    return frame("Mission Plan",[step_line(s) for s in planned_steps(tasks,caps,catalog)])
+    return report("Mission Plan",[step_line(s) for s in planned_steps(tasks,caps,catalog)])
 
 def usage_pair(usage):
     i,o,_,_,total=breakdown(usage)
@@ -53,7 +48,7 @@ class Mission:
         self.observation_id=uuid4().hex;self.project=None;self.extra_capabilities=set();self.new_proposals=0;self.assisted_proposal_used=False
         self.background_ids=set();self.seen_receipts=set();self.uncorrelated=False
         self.ledger_id=None;self.ledger_error=False
-        self.started=monotonic();self.finished=None;self.details={}
+        self.started=monotonic();self.finished=None;self.details={};self.actual_effort={}
         self.progress_seen=set();self.progress_handle=None
     def preview(self,steps):
         if not self.sent:
@@ -65,7 +60,7 @@ class Mission:
             key=signature(step);seen[key]+=1
             if seen[key]>old[key]: added.append(step)
         self.steps.extend(added)
-        return frame("Plan Update",["+ "+step_line(s) for s in added]) if added else None
+        return report("Plan Update",["+ "+step_line(s) for s in added]) if added else None
     def dispatch(self,steps,call_id=None):
         # Rephrasing the same goal is not a change. Extra executions, different
         # routes and additional capabilities are real changes.
@@ -80,7 +75,7 @@ class Mission:
                 key=signature(step);seen[key]+=1
                 if seen[key]>planned[key]: added.append(step)
             self.steps.extend(added)
-            msg=frame("Plan Update",["+ "+step_line(s) for s in added]) if added else None
+            msg=report("Plan Update",["+ "+step_line(s) for s in added]) if added else None
         self.dispatched=requested
         self.expected.extend({"step":s,"child":None,"call":call_id,"rejected":False} for s in steps)
         return msg
@@ -91,7 +86,7 @@ class Mission:
         selected={x for s in self.steps if role is None or s["role"]==role for x in s["skills"]}
         if name in selected or "project:"+name in selected or name.removeprefix("dromar:").removeprefix("engomar:") in selected: return None
         self.extra_capabilities.add((role,name))
-        return frame("Plan Update",["+ Skill: "+clean(name,120)])
+        return report("Plan Update",["+ Skill: "+clean(name,120)])
     def child_start(self,child_id,goal,role):
         if not child_id or child_id in self.children: return
         pending=[e for e in self.expected if e["child"] is None and not e["rejected"]]
@@ -105,12 +100,13 @@ class Mission:
         self.children[child_id]={"name":match["step"]["name"] if match else "Unattributed subagent","status":"running","role":match["step"]["role"] if match else None}
     def child_stop(self,child_id,status):
         if child_id in self.children: self.children[child_id]["status"]=status or "not reported"
-    def record(self,session_id,request_id,model,usage):
+    def record(self,session_id,request_id,model,usage,effort=None):
         if not request_id: return
         key=(session_id,request_id)
         if key not in self.requests:
             self.requests[key]=(clean(model or "not reported"),*usage_pair(usage))
             self.details[key]=breakdown(usage)
+            self.actual_effort[key]=effort
     def receipt(self,call_id,payload,status):
         if call_id and call_id in self.seen_receipts: return
         entries=[e for e in self.expected if e["call"]==call_id and not e["rejected"]]
@@ -138,41 +134,19 @@ class Mission:
     def pending(self):
         return bool(self.background_ids) or any(c["status"]=="running" for c in self.children.values())
     def summary(self):
-        subjects=[(self.session,"DrOmar","completed")]+[(sid,c["name"],c["status"]) for sid,c in self.children.items()]
-        header="Execution summary"+(f" · Mission #{self.ledger_id}" if self.ledger_id else "")
-        rows=[header,f"Duration: {(self.finished or monotonic())-self.started:.2f}s",
-              f"Requested model: {self.model} · requested effort: {self.effort or 'not reported'}"]
-        for sid,name,status in subjects:
-            models=", ".join(sorted({v[0] for (owner,_),v in self.requests.items() if owner==sid})) or "not reported"
-            role_totals=[v[4] for (owner,_),v in self.details.items() if owner==sid]
-            measured=[v for v in role_totals if v is not None]
-            role_usage=f"{sum(measured):,} tokens" if measured else "tokens not reported"
-            if measured and len(measured)!=len(role_totals): role_usage+=" (partial)"
-            rows.append(f"{name} | {models} | {role_usage}"+(f" | {status}" if status!='completed' else ""))
-        values=list(self.details.values())
-        count=len(values)
-        def aggregate(items):
-            known=[v for v in items if v is not None]
-            return (f"{sum(known):,}" if known else "not reported")+(f" ({len(known)}/{count} calls)" if known and len(known)!=count else "")
-        i,o,c,r,t=[aggregate([v[k] for v in values]) for k in range(5)]
-        u=aggregate([uncached(v[0],v[2]) for v in values])
-        totals=[v[4] if v[4] is not None else v[0] if v[1] is None else v[1] for v in values]
-        total=aggregate(totals)
-        partial=any(v[4] is None for v in values)
-        rows.extend([f"Model calls: {count} observed" if count else "Model calls: not reported",
-                     f"Input: {i} · Cached: {c} · Uncached: {u}",
-                     f"Output: {o} · Reasoning tokens: {r}",
-                     "Total observed: "+(f"{total} tokens"+ (" (partial)" if partial else "") if total!='not reported' else total),
-                     f"Usage coverage: {sum(v[4] is not None for v in values)}/{count} observed calls with totals; not billing or quota."])
+        subjects=[(self.session,"DrOmar")]+[(sid,c["name"]) for sid,c in self.children.items()]
+        participants=[(name,[(v[0],self.actual_effort.get(key)) for key,v in self.requests.items()
+                             if key[0]==sid],None) for sid,name in subjects]
+        notes=[]
         missing=sum(e["child"] is None and not e["rejected"] for e in self.expected)
-        if missing: rows.append(f"{missing} dispatch(es) without linked child receipt")
-        if not count or partial or any(not any(key[0]==sid for key in self.details) for sid,_,_ in subjects):
-            rows.append("Usage is partial / missing data.")
-        if self.new_proposals: rows.append(f"{self.new_proposals} improvement opportunities · Evolve-Plan DrOmar")
-        if self.uncorrelated: rows.append("Some activity could not be correlated to this mission.")
-        if self.ledger_error: rows.append("Persistent ledger may be incomplete; local database write failed.")
-        if self.ledger_id: rows.append(f"Details: usage #{self.ledger_id} calls · Feedback: good | bad")
-        return "\n".join(rows)
+        if missing: notes.append(f"{missing} dispatch(es) without linked child receipt")
+        if self.uncorrelated: notes.append("Some activity could not be correlated to this mission.")
+        if self.ledger_error: notes.append("Persistent ledger may be incomplete.")
+        return execution(f"Mission usage #{self.ledger_id}" if self.ledger_id else "Mission usage",
+                         list(self.details.values()),participants,
+                         (self.finished or monotonic())-self.started,notes=notes,
+                         footer=f"Details: usage #{self.ledger_id} calls" if self.ledger_id else None)
+
 
 class Missions:
     """Keep concurrent parent missions isolated; only resume a verified host continuation."""

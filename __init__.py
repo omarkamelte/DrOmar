@@ -22,7 +22,8 @@ from .core.commands import product_command, legacy_command
 from .core.identity import PLUGIN_ID, state_path
 from .core.progress import MODES, activity, publish
 from .core.reasoning import cached_efforts
-from .core.mission import Missions, planned_steps, frame, clean
+from .core.mission import Missions, planned_steps
+from .core.ui.reports import report as frame, clean
 from .core.capabilities import Capabilities
 from .core.project_skills import catalog as project_catalog, role_skills
 from .core.routing import discover_cached_models, effective_catalog, route, PROVIDERS, valid_model
@@ -500,15 +501,16 @@ def register(ctx):
                         Ledger(s).finish(m,state)
                         m.new_proposals+=Observer(s).mission(m.project,m)+analyze(s,m.project)
                     except (ValueError,sqlite3.Error): m.ledger_error=True
-                summary=missions.finish(session_id,turn_id)
-            notice(summary)
+                missions.finish(session_id,turn_id)
+            # The host does not guarantee post_llm_call notices follow the answer.
+            # Usage remains available on demand rather than preceding the answer.
     def post_api_request(session_id="",turn_id="",api_request_id="",provider="",model="",response_model="",usage=None,api_duration=None,**kwargs):
         c,s=services()
         with missions.lock:
             m=missions.get(session_id,turn_id)
             if not m or not m.project or m.summary_sent:return
             if not c.active(m.session):return
-            m.record(session_id,api_request_id,response_model or model,usage)
+            m.record(session_id,api_request_id,response_model or model,usage,kwargs.get("reasoning_effort"))
             try:
                 Ledger(s).api(m,session_id,api_request_id,provider,response_model or model,usage,api_duration,kwargs.get("reasoning_effort"))
             except sqlite3.Error:m.ledger_error=True
