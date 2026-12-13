@@ -54,7 +54,7 @@ class Mission:
         self.reported_skills=set();self.queued_updates=[]
         self.observation_id=uuid4().hex;self.project=None;self.extra_capabilities=set();self.new_proposals=0;self.assisted_proposal_used=False
         self.background_ids=set();self.seen_receipts=set();self.uncorrelated=False
-        self.ledger_id=None;self.ledger_error=False;self.receipt_conflicts=set()
+        self.ledger_id=None;self.ledger_error=False;self.receipt_conflicts=set();self.cache_fields={}
     def preview(self,steps):
         if not self.sent:
             self.steps=list(steps);self.sent=True
@@ -108,6 +108,8 @@ class Mission:
         if not request_id: return
         key=(session_id,request_id)
         incoming=(clean(model or "not reported"),*usage_pair(usage))
+        cache=breakdown(usage)[2]
+        if key not in self.cache_fields or self.cache_fields[key] is None:self.cache_fields[key]=cache
         old=self.requests.get(key)
         if old is None:self.requests[key]=incoming
         else:
@@ -171,7 +173,13 @@ class Mission:
         if any(c["name"]=="Unattributed subagent" for c in self.children.values()): complete=False
         if self.pending(): rows.append("Mission still has pending background receipts.")
         rows.append(("🪙 Total observed: "+f"{known:,} tokens") if has_numbers else "🪙 Total observed: not reported")
-        rows.append("Main-loop usage only"+(" · partial / missing data" if not complete else "")+"; not a billing total.")
+        def observed_field(values):
+            nums=[v for v in values if v is not None]
+            return f"{sum(nums):,}"+("+" if len(nums)<len(values) else "") if nums else "not reported"
+        req=list(self.requests.values())
+        if req:rows.append("In "+observed_field([r[1] for r in req])+" | Out "+observed_field([r[2] for r in req])+" | Cache "+observed_field([self.cache_fields.get(k) for k in self.requests]))
+        if not complete:rows.append("⚠ Partial / missing data")
+        rows.append("Observed usage; not a quota/billing total.")
         if self.new_proposals: rows.append(f"+ {self.new_proposals} improvement opportunities | Evolve-Plan DrOmar")
         if self.receipt_conflicts:rows.append("⚠ Conflicting usage receipts; first reported values retained.")
         if self.ledger_error:rows.append("⚠ Persistent ledger may be incomplete; local database write failed.")

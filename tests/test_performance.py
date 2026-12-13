@@ -45,7 +45,7 @@ class PerformanceTests(unittest.TestCase):
         self.assertIn("Reserved name",self.cmd("rename -Reviewer task"))
         self.assertIn("saved",self.cmd("suggest -Ali improve reading"))
         self.assertIn("improve reading",self.cmd("suggestions -Ali"))
-        self.assertIn("improve reading",self.cmd("agent perf -Ali"))
+        self.assertIn("improve reading",self.cmd("agent perf -Ali detail"))
         self.assertIn("original",self.cmd("resetname -Ali").lower())
         self.assertIn("history preserved",self.cmd("rename -Reader علي"))
         self.assertIn("علي",self.cmd("agent perf -Reader"))
@@ -57,7 +57,7 @@ class PerformanceTests(unittest.TestCase):
             task=db.execute("SELECT id FROM eo_task_runs WHERE agent='reader'").fetchone()[0]
             self.assertEqual(db.execute("SELECT COUNT(*) FROM eo_skill_usage").fetchone()[0],1)
         self.assertIn("Vote saved",self.cmd(f"bad task {task}"))
-        self.assertIn("Task-specific votes:",self.cmd("agent perf -Reader"))
+        self.assertIn("Task-specific votes:",self.cmd("agent perf -Reader detail"))
         self.assertIn("Unknown completed task",self.cmd(f"good task {task}",project="other"))
         self.assertIn("did not participate",self.cmd("bad -Architect"))
         self.assertIn("not recorded",self.cmd("bad skill -validation"))
@@ -84,7 +84,7 @@ class PerformanceTests(unittest.TestCase):
         self.assertIn("380 tokens",self.cmd("usage all"))
         self.assertIn("3/4 calls measured",self.cmd("usage all"))
         self.assertIn("200 tokens",self.cmd(f"usage #{aux} calls"))
-        self.assertIn("evolution",self.cmd("usage all"))
+        self.assertIn("evolution",self.cmd("usage all detail"))
         self.assertEqual(breakdown({"prompt_tokens":100,"completion_tokens":20,"prompt_tokens_details":{"cached_tokens":10},"completion_tokens_details":{"reasoning_tokens":5}}),(100,20,10,5,120))
         self.assertEqual(breakdown(None),(None,None,None,None,None))
     def test_icons_and_palette(self):
@@ -92,3 +92,14 @@ class PerformanceTests(unittest.TestCase):
         self.assertEqual(render(text),text)
         self.assertIn("\x1b[38;2;",render(text,"ansi"))
         self.assertNotIn("\x1b[31m",render(text+"\x1b[31m","ansi"))
+
+    def test_compact_reports_and_detail(self):
+        m=self.mission()
+        short=self.cmd("agent perf -Reader")
+        self.assertIn("In 100 | Out 20 | Cache 10",short)
+        self.assertNotIn("Model history (reported)",short)
+        self.assertIn("Model history (reported)",self.cmd("agent perf -Reader detail"))
+        self.assertNotIn("Task references",self.cmd("usage"))
+        self.assertIn("Task references",self.cmd("usage #"+str(m.ledger_id)+" calls"))
+        self.assertNotIn("Recent missions",self.cmd("usage all"))
+        self.assertIn("Recent missions",self.cmd("usage all detail"))

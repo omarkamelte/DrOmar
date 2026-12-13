@@ -114,3 +114,13 @@ class QualificationTests(unittest.TestCase):
         with UserStore(self.path).db() as db:
             u=usage(db,"p")
             self.assertEqual((u["calls"],u["measured"],u["total"]),(10000,10000,30000))
+
+    def test_live_receipt_split_summary(self):
+        m=self.mission()
+        data={"input_tokens":4943,"output_tokens":163,"cached_tokens":16512,"reasoning_tokens":36,"total_tokens":21618}
+        m.record("session","r","gpt-6.2-sol",data)
+        self.ledger.api(m,"session","r","openai-codex","gpt-6.2-sol",data)
+        self.ledger.finish(m)
+        for report in [m.summary(),handle(self.store,"p","session","usage"),handle(self.store,"p","session","agent perf -DrOmar")]:
+            self.assertIn("21,618 tokens",report)
+            self.assertIn("In 4,943 | Out 163 | Cache 16,512",report)

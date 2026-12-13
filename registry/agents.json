@@ -86,7 +86,7 @@
   {
     "id": "reader",
     "name": "Reader",
-    "description": "Read local documents and code; extract facts and concise evidence without edits.",
+    "description": "Read specified documents, code and accessible URLs; extract concise evidence without edits.",
     "enabled": true
   },
   {
