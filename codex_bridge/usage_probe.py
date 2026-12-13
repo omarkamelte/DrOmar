@@ -22,7 +22,17 @@ def db():
          agent TEXT, role TEXT, model TEXT, effort TEXT, status TEXT,
          input INTEGER, cached INTEGER, output INTEGER, reasoning INTEGER, total INTEGER)""")
     c.execute("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value REAL)")
+    c.execute("CREATE TABLE IF NOT EXISTS allowed_roots (path TEXT PRIMARY KEY)")
     return c
+
+
+def allow_cwd(value):
+    root = Path(value).resolve(strict=True)
+    if not root.is_dir() or root == root.parent:
+        raise ValueError("Specify an existing project directory, not a filesystem root.")
+    with db() as c:
+        c.execute("INSERT OR IGNORE INTO allowed_roots VALUES (?)", (str(root),))
+    print("Allowed project directory: " + str(root))
 
 
 def count(value):
@@ -57,10 +67,12 @@ def record(event):
     cwd = event.get("cwd")
     if not isinstance(cwd, str) or not cwd:
         return
-    # Global hook registration, but collect only the explicit test checkout.
-    if not Path(cwd).resolve().is_relative_to(ROOT):
-        return
+    # Global hook registration, but collect only explicitly approved project directories.
+    current = Path(cwd).resolve()
     with db() as c:
+        roots = [ROOT, *(Path(row[0]) for row in c.execute("SELECT path FROM allowed_roots"))]
+        if not any(current.is_relative_to(root) for root in roots):
+            return
         c.execute("INSERT INTO calls VALUES (NULL,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
             time.time(), *(clean(event.get(k)) for k in (
                 "session_id", "turn_id", "agent_id", "agent_type", "model",
@@ -97,7 +109,7 @@ def report():
         key = tuple(r[k] for k in ("session", "turn", "agent", "role", "model", "effort"))
         groups.setdefault(key, []).append(r)
     names = ("session", "turn", "agent", "role", "model", "effort")
-    print(json.dumps({"source": EVENT, "scope": "test checkout only; since mark",
+    print(json.dumps({"source": EVENT, "scope": "test checkout and explicitly allowed project directories; since mark",
         "note": "Missing agent identity is unassigned, not inferred principal. Counts are hook deliveries, not billing. Cached and reasoning are subsets. Multiple hook registrations may duplicate observations.",
         "total": aggregate(rows),
         "groups": [{**dict(zip(names, k)), **aggregate(v)} for k, v in groups.items()]}, indent=2))
@@ -141,9 +153,14 @@ def install(remove=False):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("action", choices=["install", "remove", "mark", "record", "report"])
+    p.add_argument("action", choices=["install", "remove", "mark", "record", "report", "allow-cwd"])
+    p.add_argument("directory", nargs="?")
     a = p.parse_args()
-    if a.action == "record":
+    if a.action == "allow-cwd":
+        if not a.directory:
+            p.error("allow-cwd requires a project directory")
+        allow_cwd(a.directory)
+    elif a.action == "record":
         event = json.load(sys.stdin)
         if isinstance(event, dict):
             record(event)
