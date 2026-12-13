@@ -12,10 +12,10 @@ class SessionTests(unittest.TestCase):
 
     def test_activation_and_close(self):
         self.assertIsNone(self.c.before_turn("a", "hello"))
-        self.assertIn("is active", self.c.before_turn("a", " Ask  EngOmar ")["message"])
+        self.assertIn("is active", self.c.before_turn("a", " Ask  DrOmar ")["message"])
         self.assertIn("context", self.c.before_turn("a", "implement a feature"))
         self.assertIsNone(self.c.before_turn("b", "hello"))
-        self.assertIn("inactive", self.c.before_turn("a", "Close EngOmar")["message"])
+        self.assertIn("inactive", self.c.before_turn("a", "Close DrOmar")["message"])
         self.assertIsNone(self.c.before_turn("a", "hello"))
 
     def test_restart_and_idempotency(self):
@@ -24,7 +24,7 @@ class SessionTests(unittest.TestCase):
         self.assertTrue(SessionController(self.path).active("a"))
 
     def test_not_a_command(self):
-        for text in ['"Ask EngOmar"', "please Ask EngOmar", [{"text": "Ask EngOmar"}]]:
+        for text in ['"Ask DrOmar"', "please Ask DrOmar", [{"text": "Ask DrOmar"}]]:
             self.assertIsNone(self.c.before_turn("a", text))
         self.assertFalse(self.c.active("a"))
 
@@ -33,4 +33,4 @@ class SessionTests(unittest.TestCase):
         self.assertFalse(self.c.active(""))
 
     def test_unimplemented_commands_are_explicit(self):
-        self.assertIn("not implemented", self.c.before_turn("a", "Evolve EngOmar")["message"])
+        self.assertIn("not implemented", self.c.before_turn("a", "Evolve DrOmar")["message"])

@@ -14,7 +14,7 @@ class SimpleConfigTests(unittest.TestCase):
             models=["gpt-6-luna","gpt-6.1-terra","gpt-6.2-sol","gpt-6.3-astra"]
             c=Config(s,advertised={"openai-codex":models},supported=lambda p,m:("low","high"))
             self.assertIn("agnt03",c.overview())
-            self.assertIn("EngOmar",c.overview())
+            self.assertIn("DrOmar",c.overview())
             self.assertIn("low, high",c.models())
             self.assertIn("saved",c.handle("p","setmodel agnt03 model 02"))
             self.assertEqual(s.agents()["developer"]["model"],sorted(models)[1])
@@ -25,8 +25,8 @@ class SimpleConfigTests(unittest.TestCase):
             c.handle("p","setthink Reader high")
             self.assertEqual(s.agents()["reader"]["reasoning"],"high")
     def test_typos_and_metadata(self):
-        self.assertIsNotNone(product_command("confin engomar")[1])
-        self.assertEqual(product_command("please configure EngOmar"),(None,None))
+        self.assertIsNotNone(product_command("confin dromar")[1])
+        self.assertEqual(product_command("please configure DrOmar"),(None,None))
         with tempfile.TemporaryDirectory() as td:
             p=Path(td)/"provider_models_cache.json"
             p.write_text(json.dumps({"openai-codex":{"models":[{"id":"gpt-6-luna","supported_reasoning_levels":[{"effort":"low"},{"effort":"high"}]}]}}))

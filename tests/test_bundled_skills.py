@@ -34,5 +34,5 @@ class BundledSkillsTests(unittest.TestCase):
         manifest=(ROOT/"plugin.yaml").read_text(encoding="utf-8")
         self.assertIn("provides_tools:",manifest)
         self.assertIn("provides_hooks:",manifest)
-        for name in ("engomar_calculate","engomar_evolve","engomar_propose","engomar_skill","pre_llm_call","pre_tool_call","post_api_request","post_llm_call"):
+        for name in ("dromar_calculate","dromar_evolve","dromar_propose","dromar_skill","pre_llm_call","pre_tool_call","post_api_request","post_llm_call"):
             self.assertIn("  - "+name,manifest)

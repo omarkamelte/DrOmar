@@ -98,5 +98,5 @@ class ImprovementTests(unittest.TestCase):
         self.assertIn("good 1",performance_view(self.s,"project"))
         self.assertIn("Completion is not correctness",performance_view(self.s,"project"))
     def test_parse(self):
-        self.assertEqual(parse_selection("Evolve EngOmar P01 P02 budget 5000 allow-soft"),Selection((1,2),5000,True))
-        with self.assertRaises(ValueError): parse_selection("Evolve EngOmar P01 P01 budget 5000")
+        self.assertEqual(parse_selection("Evolve DrOmar P01 P02 budget 5000 allow-soft"),Selection((1,2),5000,True))
+        with self.assertRaises(ValueError): parse_selection("Evolve DrOmar P01 P01 budget 5000")
