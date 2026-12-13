@@ -48,6 +48,26 @@ class UsageProbeTests(unittest.TestCase):
                 self.assertEqual(result["groups"][1]["role"], "dromar_reader")
                 self.assertEqual(result["groups"][1]["total"]["observed"], 55)
 
+    def test_explicit_desktop_workspace(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            state = root / "state"
+            desktop = root / "Documents" / "ChatGPT" / "DrOmar-Codex"
+            desktop.mkdir(parents=True)
+            sibling = desktop.with_name("OtherProject")
+            sibling.mkdir()
+            with patch.multiple(probe, STATE=state, DB=state / "usage.sqlite3"), redirect_stdout(io.StringIO()):
+                event = {"hook_event_name": probe.EVENT, "cwd": str(desktop),
+                         "session_id": "desktop-test", "token_usage": {"input_tokens": 7, "output_tokens": 3}}
+                probe.record(event)
+                probe.allow_cwd(str(desktop))
+                probe.allow_cwd(str(desktop))
+                probe.record(event)
+                probe.record({**event, "cwd": str(sibling)})
+                with probe.db() as c:
+                    self.assertEqual(c.execute("SELECT COUNT(*) FROM calls").fetchone()[0], 1)
+                    self.assertEqual(c.execute("SELECT COUNT(*) FROM allowed_roots").fetchone()[0], 1)
+
     def test_install_preserves_other_hooks(self):
         with tempfile.TemporaryDirectory() as td, patch.dict(probe.os.environ, {"CODEX_HOME": td}):
             path = Path(td) / "hooks.json"
