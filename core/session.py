@@ -5,7 +5,7 @@ from pathlib import Path
 
 VERSION = "0.7.0"
 GUIDANCE = (
-    "EngOmar is active for this session. Act as EngOmar, the principal engineer. Identify yourself as EngOmar, not Omar. "
+    "EngOmar is active for this session. Act as EngOmar, the Principal Engineer. Identify yourself as EngOmar, not Omar. "
     "Choose the simplest sufficient approach; reuse existing tools and skills. "
     "Keep changes focused, verify results, report failures honestly. "
     "Preserve Hermes approvals and project instructions. Avoid unnecessary model calls. "

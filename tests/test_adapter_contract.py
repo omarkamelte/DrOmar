@@ -14,6 +14,9 @@ class Host:
     def __init__(self):
         self.hooks={}; self.tools={}; self.commands={}; self.calls=[]
         self.llm=types.SimpleNamespace(complete_structured=self.complete)
+    def post_message(self,message):
+        self.notices=getattr(self,"notices",[])+[message]
+        return types.SimpleNamespace(ok=True)
     def register_hook(self,name,fn): self.hooks[name]=fn
     def register_command(self,name,fn,**kw): self.commands[name]=fn
     def register_tool(self,**kw): self.tools[kw["name"]]=kw["handler"]
@@ -119,6 +122,26 @@ class ContractTests(unittest.TestCase):
         self.turn("done")
         self.assertIn("error",self.call("engomar_calculate",{"id":"independent-events","inputs":{"p":.5,"q":.4}}))
         self.assertNotIn("independent-events",[i["id"] for i in self.call("engomar_catalog",{"section":"scripts"})["items"]])
+    def test_easy_config_and_guarded_ai_fallback(self):
+        self.configured()
+        self.assertIn("Did you mean",self.turn("confin engomar")["message"])
+        self.turn("Config EngOmar")
+        self.assertIn("saved",self.turn("setmodel agnt03 model 01")["message"])
+        self.assertIn("saved",self.turn("change Reader model to sol")["message"])
+        self.assertIn("CONFIG MODE",self.turn("ask switch Reader to the Astra model",model="gpt-6.3-astra")["context"])
+        result=self.call("engomar_configure",{"command":"setmodel Reader astra"})
+        self.assertIn("saved",result["result"])
+        self.assertIn("error",self.call("engomar_configure",{"command":"disable Reader"}))
+        hook=self.host.hooks["pre_tool_call"]
+        self.assertEqual(hook(tool_name="terminal",args={},session_id="s")["action"],"block")
+        self.turn("done")
+    def test_mission_notice(self):
+        self.configured()
+        result=self.call("engomar_plan",{"steps":[{"role":"architect","skills":["solution-architect"],"goal":"Review design"}]})
+        self.assertTrue(result["notice_posted"])
+        self.assertIn("Architect",result["plan"])
+        self.assertIn("solution-architect",result["plan"])
+        self.assertIn("Review design",self.host.notices[-1])
     def test_plan_read_only(self):
         self.configured()
         self.turn("Config EngOmar"); self.turn("propose add sum formula"); self.turn("done")

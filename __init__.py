@@ -35,6 +35,7 @@ def register(ctx):
         except (ImportError,AttributeError,TypeError,ValueError):
             return None
     fallback_sessions=set()
+    consumed_config=set()
     plans={}
     def model_catalog(store):
         return effective_catalog(store.catalog(),discover_cached_models(plugin_data_dir("engomar").parent.parent))
@@ -81,6 +82,7 @@ def register(ctx):
         evolution=Evolution(s,supported)
         evolution.revoke(session_id)
         fallback_sessions.discard(session_id)
+        consumed_config.discard(session_id)
         plans.pop(session_id,None)
         info=s.session_info(session_id)
         if info and info["project"]!=p:
@@ -164,7 +166,10 @@ def register(ctx):
                     agent=caps.agents[role]
                     copy["context"]=prior+"\nEngOmar agent: "+agent.get("name",role)+". "+agent["description"]+"\nSelected skill IDs: "+(", ".join(skill_ids) or "none")+". Selected formula IDs: "+(", ".join(script_ids) or "none")+". Load only needed selected skills via native skill_view (bundled engomar:ID, trusted project plain ID) or engomar_skill for learned text; use engomar_calculate for selected formulas. Respect approvals and trust checks. Do not load unrelated skill bodies. Report actual results."
                     changed.append(copy)
-                if session_id not in plans:
+                announced=plans.get(session_id,[])
+                def planned(task):
+                    return any(step.get("role")==task.get("engomar_role") and set(task.get("engomar_skills",[]))<=set(step.get("skills",[])) and set(task.get("engomar_scripts",[]))<=set(step.get("scripts",[])) and step.get("goal")==task.get("goal") for step in announced)
+                if not all(planned(task) for task in tasks):
                     # Native clients vary in whether plugin notices are live. The plan tool
                     # is the preferred path; a fallback notice still reflects real dispatch.
                     try:
@@ -247,9 +252,9 @@ def register(ctx):
         except (ValueError,KeyError) as exc: return json.dumps({"error":str(exc)})
     def configure_ai(args,session_id="",**kwargs):
         _,s=services()
-        if session_id not in fallback_sessions or not s.session_info(session_id).get("configuring") or s.session_info(session_id).get("project")!=scope():
+        if session_id not in fallback_sessions or session_id in consumed_config or not s.session_info(session_id).get("configuring") or s.session_info(session_id).get("project")!=scope():
             return json.dumps({"error":"No active configuration request"})
-        fallback_sessions.discard(session_id)
+        consumed_config.add(session_id)
         raw=args.get("command","")
         if not isinstance(raw,str) or len(raw)>180 or "\n" in raw or "\r" in raw:
             return json.dumps({"error":"Only one short command is allowed"})
@@ -272,12 +277,12 @@ def register(ctx):
                     receipt=ctx.post_message(message)
                     posted=bool(getattr(receipt,"ok",False))
                 except (RuntimeError,TypeError,AttributeError): pass
-            plans[session_id]=message
+            plans[session_id]=tasks
             return json.dumps({"plan":message,"notice_posted":posted,"instruction":"Show the plan as a visible preamble before dispatch, especially if notice_posted is false."},ensure_ascii=False)
         except (ValueError,KeyError,TypeError,AttributeError) as exc: return json.dumps({"error":str(exc)})
     def post_llm_call(session_id="",**kwargs):
         if session_id:
-            fallback_sessions.discard(session_id); plans.pop(session_id,None)
+            fallback_sessions.discard(session_id); consumed_config.discard(session_id); plans.pop(session_id,None)
             _,s=services(); Evolution(s,supported).revoke(session_id)
     def post_api_request(session_id="",api_request_id="",provider="",model="",usage=None,api_duration=None,**kwargs):
         c,s=services()
