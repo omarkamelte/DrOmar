@@ -2,6 +2,7 @@
 from textwrap import wrap
 from .routing import route, valid_model
 from .session import VERSION
+from .commands import agent_numbers, model_numbers
 
 def cell(value):
     return "".join(c if c.isprintable() else " " for c in str(value))
@@ -27,14 +28,15 @@ class Dashboard:
         self.principal_effort=principal_effort if isinstance(principal_effort,str) else None
     def agents(self,detail=False):
         rows=[]
-        for a in self.c.agents.values():
+        for number,aid in agent_numbers(self.c.agents).items():
+            a=self.c.agents[aid]
             aid=a["id"]; enabled=a["enabled"]
             state="ON" if enabled else "OFF"
             effort=a["reasoning"]
             if aid=="principal-engineer":
                 model=self.principal_model or "Hermes /model"
                 effort=self.principal_effort or "Hermes"
-                mode="runtime"
+                mode="host"
             elif not enabled:
                 model="--";mode="disabled"
             else:
@@ -45,8 +47,8 @@ class Dashboard:
                 except ValueError:
                     model="not resolved"
             skills=self.c.for_role(aid)
-            rows.append((a.get("name",aid),state,model,effort,mode,len(skills)))
-        result=table(("Agent","State","Model / default route","Think","Mode","Skills"),rows,(20,5,23,8,8,6))
+            rows.append((number,a.get("name",aid),state,model,effort,mode,len(skills)))
+        result=table(("ID","Agent","State","Model / default route","Think","Mode","Skills"),rows,(7,20,5,23,8,6,6))
         if detail:
             result+="\n\nSkill references (loaded only on demand):\n"+"\n".join(self.c.agents[a].get("name",a)+" ["+a+"]: "+(", ".join(self.c.for_role(a)) or "--") for a in self.c.agents)
         return result
@@ -61,11 +63,12 @@ class Dashboard:
         rows=[]
         for p in sorted(set(self.advertised)|({confirmed} if confirmed else set())):
             selected=set(self.catalog.get("models",[])) if p==confirmed else set()
+            numbers={m:n for n,m in model_numbers(self.catalog).items()}
             for m in sorted(selected|set(self.advertised.get(p,[]))):
                 levels=self.supported(p,m)
-                rows.append((p,m,("confirmed" if self.catalog.get("source")=="confirmed" else "auto candidate") if m in selected else "advertised",", ".join(levels) if levels else "unknown"))
-        result=table(("Provider","Model","Availability","Thinking levels"),rows,(15,26,12,24)) if rows else "No confirmed or advertised OpenAI catalog. Use /model then confirm models."
-        return result+"\nAdvertised is not verified entitlement. Auto routes are predictions, not usage receipts."
+                rows.append((numbers.get(m,"--") if p==confirmed else "--",p,m,("confirmed" if self.catalog.get("source")=="confirmed" else "auto candidate") if m in selected else "advertised",", ".join(levels) if levels else ("none" if levels==() else "not reported")))
+        result=table(("#","Provider","Model","Availability","Thinking levels"),rows,(3,15,26,14,30)) if rows else "No confirmed or advertised OpenAI catalog. Use /model then confirm models."
+        return result+"\nUse setmodel agnt03 model 05. Numbers refer to eligible models in this list. Not reported = Hermes/Codex did not expose exact levels; /model and /reasoning verify. Routes are predictions."
     def overview(self,pending,help_text,full=False):
         agents=list(self.c.agents.values());skills=self.c.skills();scripts=self.c.scripts()
         if not full:
@@ -75,9 +78,12 @@ class Dashboard:
                    "Routing: "+provider+" / "+self.catalog.get("source","unknown"),
                    "", self.agents(),
                    "", "Details: show skills | show scripts | show models | show all",
-                   "Change: set Developer model MODEL | disable agent NAME",
+                   "Change: setmodel agnt03 model 05 | change Reader model to terra",
+                   "Auto = chooses by task; pinned = fixed; host = Hermes parent.",
+                   "Skills = available references, not loaded. AI fallback: ask <request>.",
                    "Plan: Evolve-Plan EngOmar | Exit: done"]
             if not self.catalog.get("models"): lines.append("Next: done, sign in with /model, then Ask EngOmar.")
+            elif self.principal_model!="gpt-6.3-astra" and "gpt-6.3-astra" in self.catalog.get("models",[]): lines.append("Next: done, /model gpt-6.3-astra --reasoning low, then Ask EngOmar.")
             elif not valid_model(self.principal_model): lines.append("Next: done, choose OpenAI using /model, then Ask EngOmar.")
             else: lines.append("Next: Ask EngOmar. If not set up yet: done, /reasoning low, /delegation engomar --now (once).")
             return "\n".join(lines)

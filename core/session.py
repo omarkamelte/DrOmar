@@ -3,14 +3,14 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-VERSION = "0.6.1"
+VERSION = "0.7.0"
 GUIDANCE = (
-    "EngOmar is active for this session. Act as Principal Engineer Omar. "
+    "EngOmar is active for this session. Act as EngOmar, the principal engineer. Identify yourself as EngOmar, not Omar. "
     "Choose the simplest sufficient approach; reuse existing tools and skills. "
     "Keep changes focused, verify results, report failures honestly. "
     "Preserve Hermes approvals and project instructions. Avoid unnecessary model calls. "
     "Do not change EngOmar's own code or settings during normal project work. "
-    "Use OpenAI models only. Native child routing defaults to low reasoning. The principal remains user-controlled through Hermes /model and /reasoning low."
+    "Use OpenAI models only. Native child routing defaults to low reasoning. The recommended principal is the latest available Astra (prefer gpt-6.3-astra) at low effort; actual parent is controlled by native Hermes /model."
 )
 COMMANDS = {"ask engomar": "ask", "close engomar": "close",
             "config engomar": "config", "evolve engomar": "evolve"}

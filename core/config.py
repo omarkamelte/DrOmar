@@ -1,12 +1,18 @@
 """Deterministic text commands: only explicit user input changes local configuration."""
 import re
 from .routing import EFFORTS, effective_catalog
+from .commands import normalize, agent_numbers, resolve_model
 from .evolution import Evolution
 from .project_skills import catalog, read_skill
 from .capabilities import Capabilities
 from .dashboard import Dashboard
 
-HELP = """Config commands (case insensitive):
+HELP = """Quick commands (case insensitive):
+setmodel agnt03 model 05 | change Reader model to terra
+setthink Reader low | disable Researcher | enable Researcher
+models | agents | skills | scripts | done
+ask <natural-language configuration request> (AI fallback)
+Other commands:
 confirm models openai-codex MODEL_ID MODEL_ID
 set backend model MODEL_ID|auto
 set backend reasoning low|medium|high|xhigh|max
@@ -62,12 +68,14 @@ class Config:
     def agent_id(self,value):
         agents=self.s.agents()
         if value in agents: return value
+        if value in agent_numbers(agents): return agent_numbers(agents)[value]
+        if value=="omar": return "principal-engineer"
         matches=[k for k,v in agents.items() if v.get("name",k).casefold()==value.casefold()]
         if len(matches)==1: return matches[0]
         raise ValueError("Unknown or ambiguous agent name")
     def handle(self, project, raw):
         text=raw.strip()
-        lower=text.casefold()
+        lower=normalize(text)
         try:
             if lower in {"help","config engomar","config engomat"}: return self.overview()
             if lower=="show agents": return self.roster()
@@ -117,11 +125,14 @@ class Config:
                     self.s.set_project_skill(self.project,sid,enabled)
                 else: self.s.set_skill(m[3],enabled)
                 return f"{m[2]} {m[3]} {'enabled' if enabled else 'disabled'}. User choice saved."
-            m=re.fullmatch(r"set ([a-z0-9-]+) (model|reasoning) ([a-z0-9._-]+)",lower)
+            m=re.fullmatch(r"set ([a-z0-9-]+) (model|reasoning) ([a-z0-9._ -]+)",lower)
             if m:
                 aid, field, value=m.groups()
                 aid=self.agent_id(aid)
-                if aid=="principal-engineer": raise ValueError("Use native Hermes /model and /reasoning for the principal.")
+                if field=="model": value=resolve_model(value,effective_catalog(self.s.catalog(),self.advertised))
+                if aid=="principal-engineer":
+                    if field=="model" and value!="auto": return "EngOmar uses Hermes parent. Run: /model "+value+" --provider openai-codex --reasoning low"
+                    raise ValueError("Use native Hermes /model and /reasoning for EngOmar.")
                 if field=="reasoning":
                     agent=self.s.agents().get(aid)
                     if not agent: raise ValueError("Unknown agent.")
@@ -132,13 +143,13 @@ class Config:
                         if not checks or any(value not in (self.supported(cat.get("provider"),x) or ()) for x in checks):
                             raise ValueError("Reasoning support not confirmed for all possible routes. Pin a supported model first.")
                 self.s.update_agent(aid,available_models=effective_catalog(self.s.catalog(),self.advertised).get("models",[]),**{field:value})
-                return f"{aid} {field}={value}; user override saved. Principal runtime controls remain /model and /reasoning."
+                return f"OK | {self.s.agents()[aid].get('name',aid)} | {field}: {value} | saved."
             if lower.startswith("propose "):
                 pid=self.s.propose(project,"user",self.redact(text[8:]))
                 return f"Proposal #{pid} queued for Evolve EngOmar."
             if lower.startswith("remember "):
                 self.s.remember(project,self.redact(text[9:]))
                 return "Project note saved locally."
-            return "No configuration changed. Use one of the explicit text commands.\n"+HELP
+            return "No configuration changed. Try: setmodel Reader terra | models | agents | ask <request> | done."
         except ValueError as e:
             return "No configuration changed: "+str(e)

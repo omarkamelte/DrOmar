@@ -2,7 +2,7 @@
 
 **Ask. Execute. Evolve.** Local-first, self-evolving multi-agent engineering framework. Hermes first; OpenAI only in the current preview. All 17 initial roles start with low reasoning. A cheap adequate model is preferred over a larger model where possible. This is a heuristic, not a measured token saving.
 
-## Install and use (0.6.1 qualification preview)
+## Install and use (0.7.0 qualification preview)
 
 Requires Hermes with its native plugin, delegation provider and auxiliary LLM APIs. Start with a test project and review the plugin source and requested capabilities. From the terminal:
 
@@ -99,3 +99,7 @@ The repository is public. An explicit redistribution license has not yet been se
 ### v0.6.1 quick start
 
 Use an OpenAI parent in Hermes and select `/delegation engomar --now` once if not already selected. Then type `Ask EngOmar`. No manual catalog confirmation is needed when the Codex model cache is available. `Config EngOmar` is optional. `Evolve-Plan EngOmar` displays the latest 100 proposals for the current project, including pending and applied statuses; it does not authorize evolution. `Evolve EngOmar` processes up to three pending proposals. Native parent model and backend changes remain explicit; no hidden global configuration changes.
+
+## v0.7.0 configuration and mission plans
+
+EngOmar is the principal's display name. Recommended parent: `/model gpt-6.3-astra --reasoning low`; Hermes owns the actual parent, so the dashboard never pretends it changed. Config displays numbered agents and eligible model IDs. `setmodel agnt03 model 05`, `change reader model to terra`, `setthink Reader low`, `disable Researcher`, `models`, and `done` work without inference. A failed parse or explicit `ask ...` may use the current OpenAI model to interpret a single validated configuration command. The fallback is not general command execution. The native picker/cache can change; check `models` before assigning a number. Reasoning options are read from Hermes or Codex metadata when available; unavailable metadata is reported honestly. Mission previews identify selected agents, skills, scripts, predicted model and goal before delegation; live notice delivery depends on Hermes client support. The model is instructed to show the plan as a preamble; no new approval gate is imposed. Color-coded symbols remain visible in text-only clients.

@@ -12,7 +12,7 @@
   },
   "roles": {
     "principal-engineer": {
-      "tier": "standard",
+      "tier": "complex",
       "reasoning": "low",
       "model": "auto"
     },
