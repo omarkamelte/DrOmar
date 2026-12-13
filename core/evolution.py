@@ -42,6 +42,7 @@ class Evolution:
     def run_formula(self,aid,inputs):
         spec=self.scripts().get(aid)
         if not spec: raise ValueError("Unknown formula")
+        if not isinstance(inputs,dict): raise ValueError("Formula inputs must be an object")
         if aid in {"independent-events","binomial-pmf"} and any(not isinstance(inputs.get(k),(float,int)) or isinstance(inputs[k],bool) or not 0<=inputs[k]<=1 for k in ("p","q") if k in spec["variables"]):
             raise ValueError("Probability must be in [0,1]")
         return calculate(spec,inputs)
@@ -85,7 +86,7 @@ class Evolution:
             return "eo_tuning",aid,{"model":model,"reasoning":effort}
         raise ValueError("Unsupported kind")
     def publish(self,project,proposal,candidate,review):
-        if not isinstance(review,dict) or review.get("approved") is not True or not isinstance(review.get("reason"),str):
+        if not isinstance(review,dict) or set(review)!={"approved","reason"} or review.get("approved") is not True or not isinstance(review.get("reason"),str) or not 1<=len(review["reason"].strip())<=3000:
             raise ValueError("Independent reviewer did not approve")
         prepared=self._prepare(candidate,proposal)
         if prepared is None: raise ValueError("Candidate deferred")

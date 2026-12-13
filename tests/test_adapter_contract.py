@@ -1,0 +1,86 @@
+"""Hermes contract doubles; this is not a live Hermes compatibility test."""
+import importlib.util
+import json
+import sys
+import tempfile
+import types
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT=Path(__file__).resolve().parents[1]
+
+class Host:
+    def __init__(self):
+        self.hooks={}; self.tools={}; self.commands={}; self.calls=[]
+        self.llm=types.SimpleNamespace(complete_structured=self.complete)
+    def register_hook(self,name,fn): self.hooks[name]=fn
+    def register_command(self,name,fn,**kw): self.commands[name]=fn
+    def register_tool(self,**kw): self.tools[kw["name"]]=kw["handler"]
+    def register_delegation_provider(self,provider): self.backend=provider
+    def register_skill(self,*args): pass
+    def register_auxiliary_task(self,*args,**kwargs): pass
+    def redact_text(self,text,**kw): return text
+    def has_capability(self,name): return True
+    def complete(self,**kw):
+        self.calls.append(kw)
+        if kw["purpose"].endswith("reviewer"):
+            result={"approved":True,"reason":"Checked two independent cases"}
+        else:
+            result={"kind":"formula","id":"sum-pair","description":"Sum two numbers","tier":"standard","skills":[],"text":"","variables":["a","b"],"expression":"a+b","tests":[{"inputs":{"a":1,"b":2},"expected":3},{"inputs":{"a":0,"b":0},"expected":0}],"model":"auto","reasoning":"low"}
+        return types.SimpleNamespace(provider=kw["provider"],parsed=result)
+
+class ContractTests(unittest.TestCase):
+    def setUp(self):
+        t=tempfile.TemporaryDirectory(); self.addCleanup(t.cleanup)
+        root=Path(t.name); data=root/"plugin-data"/"engomar"
+        class Provider:
+            def settings(self,config): return config.get("backends",{}).get("engomar",{})
+        class RouteError(ValueError): pass
+        agent=types.ModuleType("agent"); agent.__path__=[]
+        plugins=types.ModuleType("plugins"); plugins.__path__=[]
+        d=types.ModuleType("agent.delegation_provider"); d.DelegationProvider=Provider; d.DelegationRouteError=RouteError
+        p=types.ModuleType("plugins.plugin_storage"); p.plugin_data_dir=lambda _:data
+        c=types.ModuleType("agent.runtime_cwd"); c.resolve_agent_cwd=lambda:root
+        scope=patch.dict(sys.modules,{"agent":agent,"agent.delegation_provider":d,"agent.runtime_cwd":c,"plugins":plugins,"plugins.plugin_storage":p})
+        scope.start(); self.addCleanup(scope.stop)
+        name="engomar_contract_test"
+        spec=importlib.util.spec_from_file_location(name,ROOT/"__init__.py",submodule_search_locations=[str(ROOT)])
+        mod=importlib.util.module_from_spec(spec); sys.modules[name]=mod; spec.loader.exec_module(mod)
+        self.host=Host(); mod.register(self.host)
+    def turn(self,message,sid="s",**kw):
+        return self.host.hooks["pre_llm_call"](session_id=sid,platform="cli",user_message=message,**kw)
+    def call(self,name,args,sid="s"):
+        return json.loads(self.host.tools[name](args,session_id=sid))
+    def configured(self):
+        self.turn("Ask EngOmar"); self.turn("Config EngOmar")
+        self.turn("confirm models openai-codex gpt-6.2-sol gpt-6.3-astra")
+        self.turn("done")
+    def test_lifecycle(self):
+        self.assertEqual(self.turn("Ask EngOmar")["action"],"block")
+        self.assertIn("Principal Engineer",self.turn("Implement a fix")["context"])
+        self.assertIsNone(self.turn("ordinary request","other"))
+        self.assertEqual(self.turn("ordinary",provider="anthropic")["action"],"block")
+        self.assertEqual(self.turn("Close EngOmar")["action"],"block")
+        self.assertIsNone(self.turn("ordinary request"))
+    def test_config_and_delegation(self):
+        self.configured()
+        route=self.host.backend.route_task({"engomar_role":"backend","engomar_complexity":"standard"},{})
+        self.assertEqual(route["model"],"gpt-6.2-sol"); self.assertEqual(route["reasoning_effort"],"low")
+        self.assertEqual(route["provider"],"openai-codex")
+        self.turn("Config EngOmar"); self.turn("disable agent backend"); self.turn("done")
+        result=self.host.hooks["pre_tool_call"](tool_name="delegate_task",args={"tasks":[{"engomar_role":"backend"}]},session_id="s")
+        self.assertEqual(result["action"],"block")
+        self.assertEqual(self.host.hooks["pre_tool_call"](tool_name="delegate_task",args={"tasks":[{}]},session_id="s")["action"],"block")
+    def test_evolution_authorization_and_reuse(self):
+        self.configured()
+        self.turn("Config EngOmar"); self.turn("propose add a sum formula"); self.turn("done")
+        self.assertIn("error",self.call("engomar_evolve",{}))
+        self.assertIn("engomar_evolve",self.turn("Evolve EngOmar")["context"])
+        result=self.call("engomar_evolve",{})
+        self.assertEqual(result["results"][0]["state"],"applied")
+        self.assertEqual(len(self.host.calls),2)
+        self.assertEqual(self.call("engomar_calculate",{"id":"sum-pair","inputs":{"a":3,"b":4}})["result"],7)
+        self.assertIn("error",self.call("engomar_evolve",{}))
+        self.turn("Close EngOmar")
+        self.assertIn("error",self.call("engomar_calculate",{"id":"sum-pair","inputs":{"a":3,"b":4}}))

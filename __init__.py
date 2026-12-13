@@ -4,7 +4,7 @@ from pathlib import Path
 from .core.session import SessionController
 from .core.store import UserStore, project_id
 from .core.config import Config
-from .core.routing import discover_cached_models, route, PROVIDERS
+from .core.routing import discover_cached_models, route, PROVIDERS, valid_model
 from .core.evolution import Evolution, CANDIDATE_SCHEMA, REVIEW_SCHEMA
 from .adapter import EngOmarDelegation
 from plugins.plugin_storage import plugin_data_dir
@@ -80,6 +80,10 @@ def register(ctx):
                     return {"action":"block","message":"Config closed. Prior activation state preserved."}
                 return {"action":"block","message":config(s).handle(p,user_message)}
         if not c.active(session_id): return None
+        reported_provider=kwargs.get("provider")
+        reported_model=kwargs.get("model")
+        if (reported_provider and isinstance(reported_provider,str) and reported_provider not in PROVIDERS) or (isinstance(reported_model,str) and reported_model and not valid_model(reported_model)):
+            return {"action":"block","message":"EngOmar preview requires an OpenAI principal. Select an OpenAI model via /model or Close EngOmar."}
         result=c.before_turn(session_id,user_message)
         enabled=[r for r in s.agents().values() if r["enabled"]]
         disabled=s.disabled_skills()
@@ -100,6 +104,8 @@ def register(ctx):
             tasks=args.get("tasks") or [args]
             if not isinstance(tasks,list): return None
             selected=[x for x in tasks if isinstance(x,dict) and x.get("engomar_role")]
+            if c.active(session_id) and len(selected)!=len(tasks):
+                return {"action":"block","message":"Select an enabled engomar_role for every task and use the native engomar delegation backend."}
             if selected and not c.active(session_id):
                 return {"action":"block","message":"EngOmar role routing requires activation."}
             if len(selected)>3:
@@ -133,13 +139,15 @@ def register(ctx):
             chosen=route(role,role["tier"],cat["provider"],cat["models"])
             # Native auxiliary slot defaults to low; actual host overrides remain operator-controlled.
             result=ctx.llm.complete_structured(
-                instructions=instructions,
+                instructions=instructions+"\nReturn only one JSON object matching this schema: "+json.dumps(schema),
                 input=[{"type":"text","text":redact(json.dumps(payload,ensure_ascii=False))}],
-                json_schema=schema,schema_name="engomar_capability",
+                json_mode=True,
                 provider=chosen["provider"],model=chosen["model"],
                 max_tokens=1800,timeout=60,purpose="engomar."+role_id,task="engomar_evolution")
-            if result.provider not in PROVIDERS or result.parsed is None:
+            if result.provider != chosen["provider"] or result.parsed is None:
                 raise ValueError("Unexpected provider or invalid structured response")
+            encoded=json.dumps(result.parsed,ensure_ascii=False)
+            if redact(encoded)!=encoded: raise ValueError("Candidate contains potentially sensitive data")
             return result.parsed
         def generate(p):
             return ask("capability-developer",

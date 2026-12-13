@@ -9,7 +9,7 @@ ID=re.compile(r"^[a-z][a-z0-9-]{1,63}$")
 VAR=re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 OPS={ast.Add:operator.add,ast.Sub:operator.sub,ast.Mult:operator.mul,ast.Div:operator.truediv}
 def number(v):
-    if isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(v) or abs(v)>LIMIT:
+    if isinstance(v,bool) or not isinstance(v,(int,float)) or abs(v)>LIMIT or not math.isfinite(v):
         raise ValueError("Expected finite bounded number")
     return v
 def power(a,b):

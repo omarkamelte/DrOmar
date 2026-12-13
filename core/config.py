@@ -69,6 +69,7 @@ class Config:
             m=re.fullmatch(r"set ([a-z0-9-]+) (model|reasoning) ([a-z0-9._-]+)",lower)
             if m:
                 aid, field, value=m.groups()
+                if aid=="principal-engineer": raise ValueError("Use native Hermes /model and /reasoning for the principal.")
                 if field=="reasoning":
                     agent=self.s.agents().get(aid)
                     if not agent: raise ValueError("Unknown agent.")
