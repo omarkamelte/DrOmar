@@ -26,25 +26,27 @@ def usage_total(usage):
 
 class Budget:
     def __init__(self,limit,max_calls):
-        self.limit=limit;self.max_calls=max_calls;self.calls=0;self.observed=0;self.stopped=False;self.reason=""
+        self.limit=limit;self.max_calls=max_calls;self.calls=0;self.observed=0;self.stopped=False;self.reason="";self.unknown_usage=False;self.output_cap=None
     def reserve(self,instructions,payload,max_output):
         if self.stopped: raise ValueError(self.reason)
         if self.calls>=self.max_calls: raise ValueError("Authorized call count exhausted")
         # Conservative local byte estimate + envelope margin, not a provider guarantee.
         estimate=len(instructions.encode("utf-8"))+len(payload.encode("utf-8"))+128
         remaining=self.limit-self.observed-estimate
-        if remaining<128: raise ValueError("Remaining soft budget insufficient for next call")
+        if remaining<128:
+            self.stopped=True;self.reason="Remaining soft budget insufficient for next call"
+            raise ValueError(self.reason)
         cap=min(max_output,remaining)
-        self.calls+=1
+        self.calls+=1;self.output_cap=cap
         return cap
     def settle(self,usage):
         t=usage_total(usage)
         if t is None:
-            self.stopped=True;self.reason="Provider did not report total usage; further calls stopped"
+            self.stopped=True;self.unknown_usage=True;self.reason="Provider did not report total usage; further calls stopped"
             raise ValueError(self.reason)
         self.observed+=t
         if self.observed>self.limit:
             self.stopped=True;self.reason="Soft budget exceeded by provider-reported usage; further calls stopped"
             raise ValueError(self.reason)
-    def abort(self):
-        self.stopped=True;self.reason="Call failed or usage unavailable; further calls stopped"
+    def abort(self,reason="Call failed or usage unavailable; further calls stopped",unknown_usage=True):
+        self.stopped=True;self.unknown_usage|=unknown_usage;self.reason=reason

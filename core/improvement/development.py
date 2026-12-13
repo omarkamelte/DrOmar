@@ -28,6 +28,7 @@ class Development:
         if p.mode=="off": raise ValueError("Evolution is off; enable passive or budgeted in Config")
         if not selection.allow_soft: raise ValueError("Strict total-token limits are unavailable in Hermes. No calls made. Add allow-soft only if you accept the estimated budget and possible overrun.")
         if not 1<=len(selection.ids)<=p.max_proposals or not 1<=selection.budget<=p.budget: raise ValueError("Selection exceeds your saved proposal or budget limit")
+        if len(set(selection.ids))!=len(selection.ids) or any(not isinstance(i,int) or isinstance(i,bool) or i<1 for i in selection.ids): raise ValueError("Select distinct positive proposal IDs")
         proposals=[self.proposal(project,i) for i in selection.ids]
         existing=self.drafts(project)
         if any(x["state"]!="pending" or x["id"] in existing for x in proposals): raise ValueError("Select pending proposals without drafts. View or approve existing drafts first.")
@@ -45,8 +46,16 @@ class Development:
             for prop in proposals:
                 if budget.stopped: break
                 try:
+                    current_policy=policy(self.s)
+                    if current_policy.mode=="off" or current_policy.budget<selection.budget:
+                        budget.abort("User policy changed; further calls stopped",unknown_usage=False)
+                        raise ValueError(budget.reason)
                     candidate=generate(prop,budget)
                     if self.e._prepare(candidate,prop) is None: raise ValueError("Candidate deferred")
+                    current_policy=policy(self.s)
+                    if current_policy.mode=="off" or current_policy.budget<selection.budget:
+                        budget.abort("User policy changed; further calls stopped",unknown_usage=False)
+                        raise ValueError(budget.reason)
                     verdict=review(prop,candidate,budget)
                     if not isinstance(verdict,dict) or set(verdict)!={"approved","reason"} or verdict["approved"] is not True or not isinstance(verdict["reason"],str) or not 1<=len(verdict["reason"].strip())<=3000:
                         raise ValueError("Independent reviewer did not approve")
@@ -66,7 +75,7 @@ class Development:
         finally:
             with self.s.db() as db:
                 db.execute("UPDATE eo_development_runs SET calls=?,observed=?,state=? WHERE id=?",(budget.calls,budget.observed,"stopped" if budget.stopped else "finished",run_id))
-        return {"results":results,"calls":budget.calls,"observed":budget.observed,"budget":budget.limit,"usage_incomplete":budget.stopped,"reason":budget.reason}
+        return {"results":results,"calls":budget.calls,"observed":budget.observed,"budget":budget.limit,"usage_incomplete":budget.unknown_usage,"stopped":budget.stopped,"reason":budget.reason}
     def approve(self,project,pid):
         if policy(self.s).mode=="off": raise ValueError("Evolution is off")
         draft=self.drafts(project).get(pid)

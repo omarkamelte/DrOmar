@@ -31,7 +31,7 @@ class Host:
             result={"approved":True,"reason":"Checked two independent cases"}
         else:
             result={"kind":"formula","id":"sum-pair","description":"Sum two numbers","tier":"standard","skills":[],"text":"","variables":["a","b"],"expression":"a+b","tests":[{"inputs":{"a":1,"b":2},"expected":3},{"inputs":{"a":0,"b":0},"expected":0}],"model":"auto","reasoning":"low"}
-        return types.SimpleNamespace(provider=kw["provider"],parsed=result)
+        return types.SimpleNamespace(provider=kw["provider"],model=kw["model"],parsed=result,usage={"input_tokens":550,"output_tokens":120,"total_tokens":670})
 
 class ContractTests(unittest.TestCase):
     def setUp(self):
@@ -211,11 +211,48 @@ class ContractTests(unittest.TestCase):
         self.configured()
         self.turn("Config EngOmar"); self.turn("propose add a sum formula"); self.turn("done")
         self.assertIn("error",self.call("engomar_evolve",{}))
-        self.assertIn("engomar_evolve",self.turn("Evolve EngOmar")["context"])
-        result=self.call("engomar_evolve",{})
-        self.assertEqual(result["results"][0]["state"],"applied")
+        self.assertEqual(self.turn("Evolve EngOmar")["action"],"block")
+        self.assertEqual(self.host.calls,[])
+        command=self.host.commands["engomar"]
+        no=command("evolve P01 budget 5000",session_id="s",platform="cli")
+        self.assertIn("No calls made",no)
+        self.assertEqual(self.host.calls,[])
+        result=command("evolve P01 budget 5000 allow-soft",session_id="s",platform="cli")
+        self.assertIn("DRAFT",result)
         self.assertEqual(len(self.host.calls),2)
+        self.assertIn("1,340",result)
+        self.assertIn("error",self.call("engomar_calculate",{"id":"sum-pair","inputs":{"a":3,"b":4}}))
+        self.assertIn("published locally",self.turn("Approve EngOmar P01")["message"])
         self.assertEqual(self.call("engomar_calculate",{"id":"sum-pair","inputs":{"a":3,"b":4}})["result"],7)
         self.assertIn("error",self.call("engomar_evolve",{}))
         self.turn("Close EngOmar")
         self.assertIn("error",self.call("engomar_calculate",{"id":"sum-pair","inputs":{"a":3,"b":4}}))
+    def test_passive_failure_proposal_no_model_calls(self):
+        self.configured();h=self.host.hooks
+        for i in range(3):
+            turn="failed"+str(i)
+            context=self.turn("Check project",turn_id=turn,model="gpt-6.3-astra")["context"]
+            self.assertNotIn("may record at most one",context)
+            self.assertIn("error",self.call("engomar_propose",{"proposal":"unrequested"}))
+            h["post_tool_call"](tool_name="terminal",session_id="s",turn_id=turn,tool_call_id=turn,status="error")
+            h["post_llm_call"](session_id="s",turn_id=turn)
+        self.assertIn("1 improvement opportunities",self.host.notices[-1])
+        self.assertIn("Evidence: 3 observations",self.turn("Evolve-Plan EngOmar")["message"])
+        self.assertEqual(self.host.calls,[])
+        self.turn("Reject EngOmar P01")
+        self.turn("Check again",turn_id="again",model="gpt-6.3-astra")
+        h["post_tool_call"](tool_name="terminal",session_id="s",turn_id="again",tool_call_id="again",status="error")
+        h["post_llm_call"](session_id="s",turn_id="again")
+        self.assertNotIn("improvement opportunities",self.host.notices[-1])
+    def test_assisted_opt_in_and_off(self):
+        self.configured();self.turn("Config EngOmar")
+        self.turn("set evolution mode assisted");self.turn("done")
+        self.assertIn("may record at most one",self.turn("Task",turn_id="a",model="gpt-6.3-astra")["context"])
+        self.assertTrue(self.call("engomar_propose",{"proposal":"Reusable arithmetic skill"})["new"])
+        self.assertIn("error",self.call("engomar_propose",{"proposal":"Second suggestion"}))
+        self.host.hooks["post_llm_call"](session_id="s",turn_id="a")
+        self.assertIn("1 improvement opportunities",self.host.notices[-1])
+        self.turn("Config EngOmar");self.turn("set evolution mode off");self.turn("done")
+        self.turn("Task",turn_id="b",model="gpt-6.3-astra")
+        self.assertIn("error",self.call("engomar_propose",{"proposal":"No"}))
+        self.assertEqual(self.host.calls,[])

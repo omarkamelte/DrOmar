@@ -298,7 +298,7 @@ def register(ctx):
                 budget.abort();raise
             budget.settle(getattr(result,"usage",None))
             if result.provider!=chosen["provider"] or result.model!=chosen["model"]:
-                budget.abort();raise ValueError("Unexpected provider/model; further calls stopped")
+                budget.abort("Unexpected provider/model; further calls stopped",unknown_usage=False);raise ValueError(budget.reason)
             if result.parsed is None: raise ValueError("Invalid structured response")
             encoded=json.dumps(result.parsed,ensure_ascii=False)
             if redact(encoded)!=encoded: raise ValueError("Candidate contains potentially sensitive data")

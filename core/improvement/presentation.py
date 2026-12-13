@@ -46,6 +46,7 @@ def report(result):
     for row in result["results"]:
         lines.append(f"P{row['proposal']:02d} | {row['state'].upper()} | "+clean(row.get("capability",row.get("reason","")),200))
     lines.append(f"Model calls: {result['calls']} | Reported tokens: {result['observed']:,} / {result['budget']:,} soft target")
-    if result["usage_incomplete"]: lines.append("Stopped: "+clean(result["reason"]))
+    if result["stopped"]: lines.append("Stopped: "+clean(result["reason"]))
+    if result["usage_incomplete"]: lines.append("Actual usage incomplete; reported tokens are a lower bound.")
     lines.append("Review drafts before Approve EngOmar Pxx. Nothing published automatically.")
     return frame("Development",lines)
