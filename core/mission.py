@@ -4,14 +4,14 @@ from threading import RLock
 from .dashboard import cell
 from .routing import route
 
-RULE="━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+RULE="🔹━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━🔹"
 def frame(title,lines):
     return "\n".join([RULE,"🔷 EngOmar | "+title,*lines,RULE])
 
 def clean(value,limit=160):
     return " ".join(cell(value).split())[:limit]
 
-def planned_steps(tasks,caps,catalog):
+def planned_steps(tasks,caps,catalog,principal_model=None,principal_effort=None):
     if not isinstance(tasks,list) or not 1<=len(tasks)<=12: raise ValueError("Plan requires 1–12 steps")
     result=[]
     allowed_scripts={x["id"] for x in caps.query("scripts")}
@@ -24,7 +24,7 @@ def planned_steps(tasks,caps,catalog):
         if not isinstance(skills,list) or not isinstance(scripts,list) or len(skills)>12 or len(scripts)>12 or any(not isinstance(x,str) or x not in caps.for_role(aid) for x in skills) or any(not isinstance(x,str) or x not in allowed_scripts for x in scripts): raise ValueError("Unknown or disabled capability")
         goal=clean(t.get("goal",""))
         if not goal: raise ValueError("Provide a one-line goal")
-        chosen=route(a,t.get("engomar_complexity",a["tier"]),catalog.get("provider"),catalog.get("models",[]))
+        chosen=({"model":principal_model or "not reported","reasoning_effort":principal_effort or "not reported"} if aid=="principal-engineer" else route(a,t.get("engomar_complexity",a["tier"]),catalog.get("provider"),catalog.get("models",[])))
         result.append({"role":aid,"name":a.get("name",aid),"model":chosen["model"],"effort":chosen["reasoning_effort"],"skills":sorted(set(skills)),"scripts":sorted(set(scripts)),"goal":goal})
     return result
 
@@ -46,15 +46,16 @@ def number(usage,*names):
     return None
 
 def usage_pair(usage):
-    return (number(usage,"input_tokens","prompt_tokens"),number(usage,"output_tokens","completion_tokens"))
+    return (number(usage,"input_tokens","prompt_tokens"),number(usage,"output_tokens","completion_tokens"),number(usage,"total_tokens"))
 
 class Mission:
-    def __init__(self,session,turn,model):
-        self.session=session;self.turn=turn;self.model=model or "not reported"
+    def __init__(self,session,turn,model,effort=None):
+        self.session=session;self.turn=turn;self.model=model or "not reported";self.effort=effort
         self.steps=[];self.dispatched=Counter();self.requests={};self.children={}
         self.expected=[];self.sent=False;self.summary_sent=False;self.parent_finished=False
         self.parent_turns={turn} if turn else set()
-        self.reported_skills=set()
+        self.reported_skills=set();self.queued_updates=[]
+        self.background_ids=set();self.seen_receipts=set();self.uncorrelated=False
     def preview(self,steps):
         if not self.sent:
             self.steps=list(steps);self.sent=True
@@ -65,7 +66,7 @@ class Mission:
             if seen[key]>old[key]: added.append(step)
         self.steps.extend(added)
         return frame("Plan Update",["+ "+step_line(s) for s in added]) if added else None
-    def dispatch(self,steps):
+    def dispatch(self,steps,call_id=None):
         # Rephrasing the same goal is not a change. Extra executions, different
         # routes and additional capabilities are real changes.
         planned=Counter(map(signature,self.steps))
@@ -81,17 +82,18 @@ class Mission:
             self.steps.extend(added)
             msg=frame("Plan Update",["+ "+step_line(s) for s in added]) if added else None
         self.dispatched=requested
-        self.expected.extend({"step":s,"child":None} for s in steps)
+        self.expected.extend({"step":s,"child":None,"call":call_id,"rejected":False} for s in steps)
         return msg
     def add_skill(self,name,role=None):
-        if name in self.reported_skills: return None
-        self.reported_skills.add(name)
+        key=(role,name)
+        if key in self.reported_skills: return None
+        self.reported_skills.add(key)
         selected={x for s in self.steps if role is None or s["role"]==role for x in s["skills"]}
         if name in selected or "project:"+name in selected or name.removeprefix("engomar:") in selected: return None
         return frame("Plan Update",["+ Skill: "+clean(name,120)])
     def child_start(self,child_id,goal,role):
         if not child_id or child_id in self.children: return
-        pending=[e for e in self.expected if e["child"] is None]
+        pending=[e for e in self.expected if e["child"] is None and not e["rejected"]]
         exact=[e for e in pending if e["step"]["goal"]==clean(goal)]
         # The native role may be 'leaf', not the EngOmar specialist ID.
         matches=exact or [e for e in pending if role in (e["step"]["role"],e["step"]["name"])]
@@ -106,69 +108,143 @@ class Mission:
         if not request_id: return
         key=(session_id,request_id)
         if key not in self.requests: self.requests[key]=(model or "not reported",*usage_pair(usage))
+    def receipt(self,call_id,payload,status):
+        if call_id and call_id in self.seen_receipts: return
+        entries=[e for e in self.expected if e["call"]==call_id and not e["rejected"]]
+        if call_id and not entries: return
+        if not entries: return
+        if call_id: self.seen_receipts.add(call_id)
+        if status in {"error","blocked","failed","interrupted","cancelled"} or payload.get("error") or payload.get("success") is False:
+            for e in entries:
+                if e["child"] is None: e["rejected"]=True
+            return
+        if payload.get("status")=="dispatched" or payload.get("mode")=="background":
+            units=payload.get("units",[])
+            ids={u.get("delegation_id") for u in units if isinstance(u,dict) and isinstance(u.get("delegation_id"),str)} if isinstance(units,list) else set()
+            if not ids and isinstance(payload.get("delegation_id"),str): ids={payload["delegation_id"]}
+            self.background_ids.update(ids or {call_id or "__unidentified__"})
+    def accept_completion(self,delegation_id=None):
+        if delegation_id in self.background_ids:
+            self.background_ids.discard(delegation_id)
+        elif len(self.background_ids)==1:
+            self.background_ids.clear()
+        elif self.background_ids:
+            # Multiple unidentifiable deliveries are not safely assignable.
+            self.uncorrelated=True
+        self.parent_finished=False
     def pending(self):
-        return any(c["status"]=="running" for c in self.children.values()) or any(e["child"] is None for e in self.expected)
+        return bool(self.background_ids) or any(c["status"]=="running" for c in self.children.values())
     def summary(self):
-        rows=[];known=0;complete=True
+        rows=[];known=0;complete=not self.uncorrelated;has_numbers=False
         subjects=[(self.session,"EngOmar","parent")]+[(sid,c["name"],c["status"]) for sid,c in self.children.items()]
+        grouped={}
         for sid,name,status in subjects:
             req=[r for (s,_),r in self.requests.items() if s==sid]
             models=", ".join(sorted({r[0] for r in req})) or "not reported"
-            amount=sum(i+o for _,i,o in req if i is not None and o is not None)
-            full=bool(req) and all(i is not None and o is not None for _,i,o in req)
-            known+=amount;complete=complete and full
-            val=f"{amount:,}" if full else (f"{amount:,} recorded + missing" if amount else "not reported")
-            rows.append(f"{name} | {models} | {val} tokens"+(f" | {status}" if status!="parent" else ""))
-        missing=sum(e["child"] is None for e in self.expected)
+            key=(name,models)
+            group=grouped.setdefault(key,{"amount":0,"count":0,"full":True,"has":False,"statuses":[]})
+            group["count"]+=1
+            group["statuses"].append(status)
+            group["full"]=group["full"] and bool(req)
+            for _,i,o,total in req:
+                if total is not None: amount=total;full=True
+                elif i is not None and o is not None: amount=i+o;full=True
+                else: amount=(i or 0)+(o or 0);full=False
+                observed=total is not None or i is not None or o is not None
+                group["has"]|=observed
+                group["amount"]+=amount
+                group["full"]&=full
+        for (name,models),g in grouped.items():
+            known+=g["amount"];complete&=g["full"];has_numbers|=g["has"]
+            val=f"{g['amount']:,} tokens" if g["has"] else "tokens not reported"
+            if g["has"] and not g["full"]: val+=" (partial)"
+            label=name+(f" ×{g['count']}" if g["count"]>1 else "")
+            status=", ".join(sorted(set(g["statuses"])-{"parent","completed"}))
+            rows.append(f"{label} | {models} | {val}"+(" | "+status if status else ""))
+        missing=sum(e["child"] is None and not e["rejected"] for e in self.expected)
         if missing:
-            complete=False;rows.append(f"{missing} dispatch(es) without linked child receipt | tokens not reported")
-        rows.append(f"Total observed: {known:,} tokens" if self.requests else "Total observed: not reported")
-        if not complete: rows.append("Partial accounting — missing usage/identity is not estimated.")
-        else: rows.append("Reported main-loop usage; auxiliary calls may be excluded.")
+            complete=False;rows.append(f"{missing} dispatch(es) without linked child receipt")
+        if any(c["name"]=="Unattributed subagent" for c in self.children.values()): complete=False
+        rows.append(f"Total observed: {known:,} tokens" if has_numbers else "Total observed: not reported")
+        rows.append("Main-loop usage only"+(" · partial / missing data" if not complete else "")+"; not a billing total.")
         return frame("Execution Summary",rows)
 
 class Missions:
+    """Keep concurrent parent missions isolated; only resume a verified host continuation."""
     def __init__(self):
-        self.lock=RLock();self.active={};self.by_child={}
-    def begin(self,sid,turn,model,continuation=False):
+        self.lock=RLock();self.active={};self.by_child={};self.by_turn={};self.history=[]
+    def begin(self,sid,turn,model,continuation=False,origin_turn=None,delegation_id=None,effort=None):
         with self.lock:
-            prev=self.active.get(sid)
-            if prev and continuation and not prev.summary_sent:
-                if turn: prev.parent_turns.add(turn)
-                prev.parent_finished=False
-                return prev
-            if prev:
-                for child in prev.children: self.by_child.pop(child,None)
-            m=Mission(sid,turn,model);self.active[sid]=m
-            # Bound in-memory state; never persist prompts or responses.
-            if len(self.active)>128:
-                victim=next(k for k in self.active if k!=sid)
-                old=self.active.pop(victim)
-                for child in old.children: self.by_child.pop(child,None)
+            current=self.by_turn.get((sid,turn)) if turn else None
+            if current and not current.summary_sent:
+                self.active[sid]=current
+                return current
+            if continuation:
+                candidates=[m for m in self.history if m.session==sid and not m.summary_sent and (m.background_ids or m.expected)]
+                if origin_turn:
+                    candidates=[m for m in candidates if origin_turn in m.parent_turns]
+                if delegation_id:
+                    matched=[m for m in candidates if delegation_id in m.background_ids]
+                    if matched: candidates=matched
+                    elif len(candidates)>1: candidates=[]
+                if len(candidates)==1:
+                    m=candidates[0]
+                    m.accept_completion(delegation_id)
+                    if turn: m.parent_turns.add(turn);self.by_turn[(sid,turn)]=m
+                    self.active[sid]=m
+                    return m
+            m=Mission(sid,turn,model,effort)
+            if continuation: m.uncorrelated=True
+            self.active[sid]=m;self.history.append(m)
+            if turn: self.by_turn[(sid,turn)]=m
+            if len(self.history)>128:
+                old=next((x for x in self.history if x.summary_sent),self.history[0])
+                self.history.remove(old)
+                for key,v in list(self.by_turn.items()):
+                    if v is old: self.by_turn.pop(key,None)
+                for key,v in list(self.by_child.items()):
+                    if v is old: self.by_child.pop(key,None)
+                if self.active.get(old.session) is old: self.active.pop(old.session,None)
             return m
-    def get(self,sid): return self.active.get(sid) or self.by_child.get(sid)
+    def get(self,sid,turn=None):
+        if sid in self.by_child: return self.by_child[sid]
+        if turn:
+            m=self.by_turn.get((sid,turn))
+            if m: return m
+            active=self.active.get(sid)
+            if active and not active.parent_turns: return active
+            return None
+        return self.active.get(sid)
     def start_child(self,parent,turn,child,goal,role):
         with self.lock:
-            m=self.active.get(parent) or self.by_child.get(parent)
-            if not m or m.summary_sent or (parent==m.session and turn and m.parent_turns and turn not in m.parent_turns): return
+            m=self.get(parent,turn)
+            if not m or m.summary_sent: return
             m.child_start(child,goal,role)
             if child: self.by_child[child]=m
-    def stop_child(self,parent,child,status):
+    def stop_child(self,parent,child,status,turn=None,role=None):
         with self.lock:
-            m=self.by_child.get(child)
-            if m and (parent==m.session or self.by_child.get(parent) is m):
-                m.child_stop(child,status)
+            m=self.by_child.get(child) if child else self.get(parent,turn)
+            if not m or m.summary_sent or (parent!=m.session and self.by_child.get(parent) is not m): return
+            if not child:
+                matches=[sid for sid,c in m.children.items() if c["status"]=="running" and (not role or role in (c["role"],c["name"],"leaf","orchestrator"))]
+                if len(matches)!=1: return
+                child=matches[0]
+            m.child_stop(child,status)
     def record(self,sid,turn,rid,model,usage):
         with self.lock:
-            m=self.get(sid)
+            m=self.get(sid,turn)
             if not m or m.summary_sent: return
-            if sid==m.session and turn and m.parent_turns and turn not in m.parent_turns: return
             m.record(sid,rid,model,usage)
     def finish(self,sid,turn):
         with self.lock:
-            m=self.active.get(sid)
-            if not m or m.summary_sent or (turn and m.parent_turns and turn not in m.parent_turns): return None
+            m=self.get(sid,turn)
+            if not m or m.session!=sid or m.summary_sent: return None
             m.parent_finished=True
             if m.pending(): return None
             m.summary_sent=True
             return m.summary()
+    def usage(self,sid):
+        with self.lock:
+            relevant=[m for m in self.history if m.session==sid]
+            if not relevant: return "EngOmar | No mission usage recorded in this session."
+            return relevant[-1].summary()

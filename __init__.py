@@ -78,9 +78,10 @@ def register(ctx):
         if action in {"plan","evolve-plan"}: return config(s,**kwargs).plan(project)
         if action=="models": return config(s,**kwargs).models()
         if action=="agents": return config(s,**kwargs).roster()
+        if action=="usage": return missions.usage(session_id)
         if action=="status" or not action: return c.command(session_id,"status")
         if action.startswith("config "): return config(s,**kwargs).handle(project,raw_args.strip()[7:])
-        return "Usage: /engomar ask|close|config|plan|evolve|status|models|agents"
+        return "Usage: /engomar ask|close|config|plan|evolve|status|models|agents|usage"
     def pre_llm_call(session_id="",user_message=None,platform="",parent_session_id=None,**kwargs):
         if parent_session_id or platform not in LOCAL or not session_id: return None
         c,s=services()
@@ -126,8 +127,16 @@ def register(ctx):
         # A background completion may resume the parent's mission in a new
         # turn. Reuse only a host-marked continuation; never merge a new
         # ordinary user request merely because it shares the session.
-        continuation=bool(kwargs.get("internal") is True or kwargs.get("is_internal") is True or kwargs.get("background_completion") is True)
-        missions.begin(session_id,kwargs.get("turn_id"),reported_model,continuation=continuation)
+        origin=kwargs.get("turn_origin")
+        if not origin:
+            try: origin=ctx.turn_origin()
+            except (AttributeError,RuntimeError,TypeError): pass
+        continuation=origin=="delegation_result" or kwargs.get("background_completion") is True
+        mission=missions.begin(session_id,kwargs.get("turn_id"),reported_model,continuation=continuation,origin_turn=kwargs.get("parent_turn_id"),delegation_id=kwargs.get("delegation_id"),effort=kwargs.get("reasoning_effort"))
+        # Flush only queued additions from this mission, bound to the parent.
+        with missions.lock:
+            updates=list(mission.queued_updates);mission.queued_updates.clear()
+        for update in updates: notice(update)
         result=c.before_turn(session_id,user_message)
         enabled=[r for r in s.agents().values() if r["enabled"]]
         descriptions="; ".join(r.get("name",r["id"])+" ["+r["id"]+"]: "+r["description"] for r in enabled)
@@ -142,9 +151,10 @@ def register(ctx):
             # No work-plan gate for capability discovery or unrelated sessions.
             if m and not m.summary_sent and tool_name not in {"tool_search","tool_describe","tool_details","clarify","todo"}:
                 with missions.lock:
+                    message=None
                     if not m.sent:
-                        m.sent=True
-                        notice(frame("Mission Plan",["EngOmar | "+clean(m.model)+" | Skills: none","  Handle the request directly."]))
+                        message=m.preview([{"role":"principal-engineer","name":"EngOmar","model":clean(m.model),"effort":m.effort or "not reported","skills":[],"scripts":[],"goal":"Handle the request directly."}])
+                notice(message)
             return None
         c,s=services()
         if tool_name in {"engomar_propose","engomar_evolve","engomar_calculate","engomar_skill","engomar_catalog","engomar_plan"} and not c.active(session_id):
@@ -155,6 +165,13 @@ def register(ctx):
                 return {"action":"block","message":"This project skill is disabled in EngOmar."}
             if isinstance(name,str) and name.startswith("engomar:") and name.split(":",1)[1] in s.disabled_skills():
                 return {"action":"block","message":"This EngOmar skill is disabled by the user."}
+        if tool_name in {"skill_view","engomar_skill","engomar_calculate"} and m and c.active(session_id) and not m.sent:
+            raw_name=args.get("id") if tool_name!="skill_view" else args.get("name",args.get("skill_name"))
+            skill_ids=[clean(raw_name,120)] if isinstance(raw_name,str) and tool_name!="engomar_calculate" else []
+            scripts=[clean(raw_name,120)] if isinstance(raw_name,str) and tool_name=="engomar_calculate" else []
+            with missions.lock:
+                message=m.preview([{"role":"principal-engineer","name":"EngOmar","model":clean(m.model),"effort":m.effort or "not reported","skills":skill_ids,"scripts":scripts,"goal":"Handle the request directly."}]) if not m.sent else None
+            notice(message)
         if tool_name=="delegate_task":
             if args.get("action") in {"list","steer","stop","continue"}: return None
             tasks=args.get("tasks") or [args]
@@ -192,7 +209,7 @@ def register(ctx):
                         mission=missions.active.get(session_id)
                         if mission is None or mission.summary_sent:
                             mission=missions.begin(session_id,kwargs.get("turn_id"),kwargs.get("model"))
-                        message=mission.dispatch(steps)
+                        message=mission.dispatch(steps,kwargs.get("tool_call_id"))
                     notice(message)
                 except (ValueError,TypeError,KeyError,AttributeError) as exc:
                     return {"action":"block","message":"EngOmar plan: "+str(exc)}
@@ -289,10 +306,10 @@ def register(ctx):
         if not c.active(session_id) or s.session_info(session_id).get("project")!=scope():
             return json.dumps({"error":"Ask EngOmar first"})
         try:
-            steps=planned_steps(args.get("steps",[]),Capabilities(s,resolve_agent_cwd(),scope()),model_catalog(s))
             with missions.lock:
                 m=missions.active.get(session_id)
                 if m is None or m.summary_sent: m=missions.begin(session_id,kwargs.get("turn_id"),kwargs.get("model"))
+                steps=planned_steps(args.get("steps",[]),Capabilities(s,resolve_agent_cwd(),scope()),model_catalog(s),m.model,m.effort)
                 message=m.preview(steps)
             if not message: return json.dumps({"ok":True,"notice_posted":False,"unchanged":True,"instruction":"Plan unchanged; do not repeat."})
             posted=notice(message)
@@ -304,24 +321,30 @@ def register(ctx):
         except (ValueError,KeyError,TypeError,AttributeError) as exc: return json.dumps({"error":str(exc)})
     def subagent_start(parent_session_id="",parent_turn_id="",child_session_id="",child_role=None,child_goal="",**kwargs):
         missions.start_child(parent_session_id,parent_turn_id,child_session_id,child_goal,child_role)
-    def subagent_stop(parent_session_id="",child_session_id="",child_status="",**kwargs):
-        missions.stop_child(parent_session_id,child_session_id,child_status)
+    def subagent_stop(parent_session_id="",child_session_id="",child_status="",parent_turn_id="",child_role=None,**kwargs):
+        missions.stop_child(parent_session_id,child_session_id,child_status,parent_turn_id,child_role)
         # Do not publish from the child's worker. Native Hermes displays completion.
     def post_tool_call(tool_name="",args=None,result=None,session_id="",status=None,**kwargs):
-        if tool_name not in {"skill_view","engomar_skill","engomar_calculate"}: return
+        if tool_name not in {"delegate_task","skill_view","engomar_skill","engomar_calculate"}: return
         try:
             payload=json.loads(result) if isinstance(result,str) else result
         except (ValueError,TypeError): return
-        if not isinstance(payload,dict) or payload.get("error") or status in {"error","blocked","failed","interrupted"} or payload.get("success") is False: return
+        if tool_name=="delegate_task":
+            if (args or {}).get("action") in {"list","steer","stop","continue"}: return
+            with missions.lock:
+                m=missions.get(session_id,kwargs.get("turn_id"))
+                if m and not m.summary_sent: m.receipt(kwargs.get("tool_call_id"),payload if isinstance(payload,dict) else {},status)
+            return
+        if not isinstance(payload,dict) or payload.get("error") or status in {"error","blocked","failed","interrupted","cancelled"} or payload.get("success") is False: return
         args=args or {}
         name=args.get("id") if tool_name!="skill_view" else args.get("name",args.get("skill_name"))
         if not isinstance(name,str) or not name: return
         with missions.lock:
             m=missions.get(session_id)
             if not m or m.summary_sent: return
-            role=m.children.get(session_id,{}).get("role")
+            role="principal-engineer" if session_id==m.session else m.children.get(session_id,{}).get("role")
             if tool_name=="engomar_calculate":
-                key="script:"+name
+                key=(role,"script:"+name)
                 if key in m.reported_skills: return
                 m.reported_skills.add(key)
                 message=None if any(name in step["scripts"] and (role is None or step["role"]==role) for step in m.steps) else frame("Plan Update",["+ Script: "+clean(name,120)])
@@ -336,7 +359,8 @@ def register(ctx):
             fallback_sessions.discard(session_id); consumed_config.discard(session_id)
             _,s=services(); Evolution(s,supported).revoke(session_id)
             with missions.lock:
-                m=missions.active.get(session_id)
+                m=missions.get(session_id,turn_id)
+                if m and m.session!=session_id: m=None
                 updates=list(m.queued_updates) if m else []
                 if m: m.queued_updates.clear()
             for update in updates: notice(update)
@@ -346,6 +370,10 @@ def register(ctx):
         missions.record(session_id,turn_id,api_request_id,response_model or model,usage)
         if c.active(session_id):
             s.record(s.session_info(session_id).get("project"),api_request_id,provider,response_model or model,usage,api_duration)
+        else:
+            with missions.lock: m=missions.by_child.get(session_id)
+            if m and c.active(m.session):
+                s.record(s.session_info(m.session).get("project"),api_request_id,provider,response_model or model,usage,api_duration)
     ctx.register_hook("pre_llm_call",pre_llm_call)
     ctx.register_hook("pre_tool_call",pre_tool_call)
     ctx.register_hook("post_api_request",post_api_request)
