@@ -45,7 +45,7 @@ class Config:
         disabled=self.s.disabled_skills()
         rows=[f"{sid} | {'disabled' if sid in disabled else 'enabled'}" for sid in self.s.skill_ids()]
         project_disabled=self.s.disabled_project_skills(self.project) if self.project else set()
-        rows.extend(f"project:{name} | {'disabled' if name in project_disabled else 'enabled'} | roles: {', '.join(entry['roles'])}" for name,entry in self.project_entries().items())
+        rows.extend(f"project:{name} | {'disabled' if name in project_disabled else 'enabled'} | discovered (native trust/scan required) | roles: {', '.join(entry['roles'])}" for name,entry in self.project_entries().items())
         return "\n".join(rows)
     def overview(self):
         return "Config EngOmar\n\nAgents:\n"+self.roster()+"\n\nModels:\n"+self.models()+"\n\nSkills:\n"+self.skills()+"\n\n"+HELP

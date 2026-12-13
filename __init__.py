@@ -4,7 +4,7 @@ from pathlib import Path
 from .core.session import SessionController
 from .core.store import UserStore, project_id
 from .core.config import Config
-from .core.project_skills import catalog as project_catalog, read_skill as read_project_skill, role_skills
+from .core.project_skills import catalog as project_catalog, role_skills
 from .core.routing import discover_cached_models, route, PROVIDERS, valid_model
 from .core.evolution import Evolution, CANDIDATE_SCHEMA, REVIEW_SCHEMA
 from .adapter import EngOmarDelegation
@@ -91,7 +91,7 @@ def register(ctx):
         entries=project_catalog(resolve_agent_cwd())
         project_disabled=s.disabled_project_skills(p)
         descriptions="; ".join(r["id"]+": "+r["description"]+" (skills "+", ".join([x for x in r["skills"] if x not in disabled]+["project:"+x for x in role_skills(entries,r["id"],project_disabled)])+")" for r in enabled)
-        result["context"]+="\nAvailable roles: "+descriptions+"\nUse native delegate_task with engomar_role and engomar_complexity only when justified; show actual route receipts. Use engomar:skill via skill_view on demand. Project skills are local repository instructions; load only relevant enabled ones by native skill_view with the plain name, or engomar_skill with project:ID; use native skill_view to access supporting references. Do not copy project skills into EngOmar or modify them. For reusable improvements call engomar_propose; do not change your own installation. Only the user can apply proposals using Evolve. Retrieve learned text skills using engomar_skill. Reuse registered formulas using engomar_calculate; avoid model arithmetic when a validated formula exists."
+        result["context"]+="\nAvailable roles: "+descriptions+"\nUse native delegate_task with engomar_role and engomar_complexity only when justified; show actual route receipts. Use engomar:skill via skill_view on demand. Project skill names are discovery hints, not proof of trust or availability. Load only relevant enabled project skills via native skill_view (plain name), respecting Hermes project trust and scan results. If unavailable, tell the user; do not read raw files to bypass trust or quarantine. Do not copy project skills into EngOmar or modify them. For reusable improvements call engomar_propose; do not change your own installation. Only the user can apply proposals using Evolve. Retrieve learned text skills using engomar_skill. Reuse registered formulas using engomar_calculate; avoid model arithmetic when a validated formula exists."
         return result
     def pre_tool_call(tool_name="",args=None,session_id="",**kwargs):
         args=args or {}
@@ -129,7 +129,7 @@ def register(ctx):
                     if names:
                         prior=copy.get("context") or ""
                         if not isinstance(prior,str): return {"action":"block","message":"Expected text delegation context."}
-                        copy["context"]=prior+"\nEngOmar project skills for your role (load relevant ones via native skill_view before work; follow repository policies): "+", ".join(names)+". Read supporting references locally; do not copy private skills outside this project."
+                        copy["context"]=prior+"\nEngOmar project skills for your role (load relevant ones via native skill_view before work; follow repository policies): "+", ".join(names)+". Respect native trust and quarantine; if unavailable, report it rather than reading raw files. Read supporting references through the native skill tool; do not copy private skills outside this project."
                     changed.append(copy)
                 if changed!=tasks: return {"action":"modify","args":{"tasks":changed}}
         return None
@@ -191,7 +191,7 @@ def register(ctx):
                 p=scope()
                 if s.session_info(session_id).get("project")!=p: raise ValueError("Project changed; activate again")
                 if aid[8:] in s.disabled_project_skills(p): raise ValueError("Project skill disabled")
-                return json.dumps({"skill":read_project_skill(resolve_agent_cwd(),aid[8:]),"source":"local project"})
+                return json.dumps({"error":"Use native Hermes skill_view with the plain project skill name. Hermes project trust and scan checks must not be bypassed."})
             if aid in s.disabled_skills(): raise ValueError("Skill disabled")
             return json.dumps({"skill":s.skill_detail(aid)})
         except (ValueError,KeyError) as exc: return json.dumps({"error":str(exc)})

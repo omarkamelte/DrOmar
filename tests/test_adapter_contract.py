@@ -33,7 +33,7 @@ class Host:
 class ContractTests(unittest.TestCase):
     def setUp(self):
         t=tempfile.TemporaryDirectory(); self.addCleanup(t.cleanup)
-        root=Path(t.name); data=root/"plugin-data"/"engomar"
+        root=Path(t.name); self.root=root; data=root/"plugin-data"/"engomar"
         class Provider:
             def settings(self,config): return config.get("backends",{}).get("engomar",{})
         class RouteError(ValueError): pass
@@ -72,6 +72,20 @@ class ContractTests(unittest.TestCase):
         result=self.host.hooks["pre_tool_call"](tool_name="delegate_task",args={"tasks":[{"engomar_role":"backend"}]},session_id="s")
         self.assertEqual(result["action"],"block")
         self.assertEqual(self.host.hooks["pre_tool_call"](tool_name="delegate_task",args={"tasks":[{}]},session_id="s")["action"],"block")
+    def test_project_skills_child_context_and_no_raw_model_access(self):
+        path=self.root/".agents"/"skills"/"solution-architect"
+        path.mkdir(parents=True)
+        (path/"SKILL.md").write_text("---\nname: solution-architect\n---\nPRIVATE BODY",encoding="utf-8")
+        self.configured()
+        context=self.turn("Design architecture")["context"]
+        self.assertIn("project:solution-architect",context)
+        self.assertNotIn("PRIVATE BODY",context)
+        reply=self.host.hooks["pre_tool_call"](tool_name="delegate_task",args={"tasks":[{"engomar_role":"architect","goal":"review","context":"base"}]},session_id="s")
+        self.assertEqual(reply["action"],"modify")
+        self.assertIn("solution-architect",reply["args"]["tasks"][0]["context"])
+        self.assertIn("error",self.call("engomar_skill",{"id":"project:solution-architect"}))
+        self.turn("Config EngOmar"); self.turn("disable skill project:solution-architect"); self.turn("done")
+        self.assertNotIn("project:solution-architect",self.turn("Design architecture")["context"])
     def test_evolution_authorization_and_reuse(self):
         self.configured()
         self.turn("Config EngOmar"); self.turn("propose add a sum formula"); self.turn("done")
