@@ -36,7 +36,7 @@ def discover_cached_models(home):
         return {}
     found = {}
     for provider in sorted(PROVIDERS):
-        entry = payload.get(provider, {})
+        entry = payload.get(provider)
         if not isinstance(entry, dict):
             continue
         models = entry.get("models", [])
