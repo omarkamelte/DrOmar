@@ -1,42 +1,65 @@
 # DrOmar
 
-> Existing EngOmar users: **do not update the old plugin in place.** Follow [the migration guide](docs/migration-dromar.md) before installing the new plugin. The old database is preserved.
-
 **Ask. Execute. Evolve.** Local-first, self-evolving multi-agent engineering framework. Hermes first; OpenAI only in the current preview. All 17 initial roles start with low reasoning. A cheap adequate model is preferred over a larger model where possible. This is a heuristic, not a measured token saving.
 
-## Install and use (0.10.0 qualification preview)
+## Quick start — Hermes (Windows PowerShell)
 
-Requires Hermes with its native plugin, delegation provider and auxiliary LLM APIs. Start with a test project and review the plugin source and requested capabilities. From the terminal:
+Requires a working Hermes installation with native plugin, delegation provider and auxiliary LLM APIs. Review the source and plugin capability consent. Finish active work and exit Hermes sessions before installing or updating; stop the gateway if it is running.
+
+### 1. Install and configure (PowerShell, not inside Hermes)
 
 ```powershell
 hermes plugins install omarkamelte/DrOmar
 hermes plugins enable dromar
+hermes config set delegation.backend dromar
 hermes plugins doctor dromar
 ```
 
-Restart Hermes. Select an authenticated OpenAI model via `/model` and set `/reasoning low`. The principal uses those native controls. Do not enter API keys into DrOmar. In a session type:
+The install command downloads the plugin. Enable makes it available to Hermes. Setting the delegation backend selects DrOmar for native agent routing. Doctor checks the plugin installation and registration; it does not run a live model test. Do not continue if a command fails. Review capability consent when prompted.
 
-```text
-Config DrOmar
-show models
+### 2. Start Hermes and activate DrOmar
+
+From the project directory:
+
+```powershell
+hermes
 ```
 
-Cached OpenAI Codex models are now assigned automatically, without a confirmation step. Explicit confirmation remains optional to override the catalog. Example:
+Inside the Hermes session, select an authenticated OpenAI model using `/model` and set `/reasoning low`. Then enter the following commands one at a time:
 
 ```text
-confirm models openai-codex gpt-6.2-sol gpt-6.3-astra
+Ask DrOmar
+Config DrOmar
 show agents
+show models
+show evolution
 done
 ```
 
-For API authentication use `openai` instead of `openai-codex` when appropriate. In Hermes select the native backend:
+The principal model is controlled by Hermes. Cached OpenAI Codex models can be discovered automatically; explicit catalog confirmation is optional. Do not enter API keys into DrOmar. For explicit model selection, see the configuration section below.
+
+### 3. Verify agent delegation
+
+In the same session, try a small read-only task in a project containing README.md:
 
 ```text
-/delegation dromar --now
-Ask DrOmar
+Ask Reader to read README.md and summarize it in one sentence. Do not modify files or use other agents.
 ```
 
-If your Hermes version cannot change the backend live, configure it per [Sprint 2](docs/sprint-02.md) and start a new session. Ensure DrOmar tools are enabled. Ask the principal to delegate a small backend task and inspect the actual native delegate receipt. To stop DrOmar, type `Close DrOmar`. A new session begins inactive. Prior conversation text remains in context; /new starts a fresh conversation. If literal activation hooks are unsupported, use /dromar ask, /dromar close, /dromar config, /dromar status.
+Inspect the native delegation receipt and the execution summary. Then enter `agent perf` and `usage all`. The model task consumes tokens; the local reports do not require extra model calls.
+
+### 4. Update an existing DrOmar installation
+
+Finish tasks, exit all Hermes sessions, stop the gateway if running, and back up the profile-local `plugin-data/dromar` directory before updating. In PowerShell:
+
+```powershell
+hermes plugins update dromar
+hermes plugins enable dromar
+hermes config set delegation.backend dromar
+hermes plugins doctor dromar
+```
+
+Restart Hermes and enter `Ask DrOmar`. Your local database is separate from the plugin code. To deactivate, use `Close DrOmar`. Each new session starts inactive. If literal activation hooks are unsupported, use `/dromar ask`, `/dromar close`, `/dromar config` or `/dromar status`.
 
 ## Commands
 
@@ -66,7 +89,7 @@ Ten official skills ship inside `skills/`. The 17 named agents, their skill refe
 
 ## Configuration center
 
-`Config DrOmar` displays a compact agent routing table and the next action. Use `show all` for the full catalog, or `show skills`, `show scripts` and `show models`. Cached OpenAI Codex routes are provisional until a real request succeeds. No automatic paid API-provider switch. No inference call is required by the dashboard. Use `show agents` for role skill references, `show agent WebSearcher`, `show skill seo-audit`, `show script binomial-pmf`, or `disable script binomial-pmf`. Use names or stable IDs for config. `Config EngOmat` is accepted as a typo alias. DrOmar's actual model is controlled by Hermes, shown when supplied by host metadata; default child routes are predictions, not observed usage. See [component boundaries](docs/components.md).
+`Config DrOmar` displays a compact agent routing table and the next action. Use `show all` for the full catalog, or `show skills`, `show scripts` and `show models`. Cached OpenAI Codex routes are provisional until a real request succeeds. No automatic paid API-provider switch. No inference call is required by the dashboard. Use `show agents` for role skill references, `show agent WebSearcher`, `show skill seo-audit`, `show script binomial-pmf`, or `disable script binomial-pmf`. Use names or stable IDs for config. DrOmar's actual model is controlled by Hermes, shown when supplied by host metadata; default child routes are predictions, not observed usage. See [component boundaries](docs/components.md).
 
 ## Configuration and evolution
 
