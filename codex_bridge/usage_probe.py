@@ -1,0 +1,161 @@
+"""Opt-in local Codex usage smoke probe; no inference, no transcript storage."""
+import argparse
+import json
+import os
+from pathlib import Path
+import sqlite3
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+STATE = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "state") / "DrOmar-Codex-smoke"
+DB = STATE / "usage.sqlite3"
+EVENT = "PostModelRequest"
+
+
+def db():
+    STATE.mkdir(parents=True, exist_ok=True)
+    c = sqlite3.connect(DB, timeout=10)
+    c.execute("""CREATE TABLE IF NOT EXISTS calls
+        (id INTEGER PRIMARY KEY, at REAL, session TEXT, turn TEXT,
+         agent TEXT, role TEXT, model TEXT, effort TEXT, status TEXT,
+         input INTEGER, cached INTEGER, output INTEGER, reasoning INTEGER, total INTEGER)""")
+    c.execute("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value REAL)")
+    return c
+
+
+def count(value):
+    return value if type(value) is int and 0 <= value <= 10**12 else None
+
+
+def clean(value):
+    return value[:200] if isinstance(value, str) and value else None
+
+
+def normalize(u):
+    u = u if isinstance(u, dict) else {}
+    i, o, t = (count(u.get(k)) for k in ("input_tokens", "output_tokens", "total_tokens"))
+    ci = count(u.get("cached_input_tokens"))
+    ro = count(u.get("reasoning_output_tokens"))
+    if ci is None and isinstance(u.get("input_tokens_details"), dict):
+        ci = count(u["input_tokens_details"].get("cached_tokens"))
+    if ro is None and isinstance(u.get("output_tokens_details"), dict):
+        ro = count(u["output_tokens_details"].get("reasoning_tokens"))
+    if i is not None and ci is not None and ci > i:
+        ci = None
+    if o is not None and ro is not None and ro > o:
+        ro = None
+    if t is None and i is not None and o is not None:
+        t = i + o
+    return i, ci, o, ro, t
+
+
+def record(event):
+    if event.get("hook_event_name") != EVENT:
+        return
+    cwd = event.get("cwd")
+    if not isinstance(cwd, str) or not cwd:
+        return
+    # Global hook registration, but collect only the explicit test checkout.
+    if not Path(cwd).resolve().is_relative_to(ROOT):
+        return
+    with db() as c:
+        c.execute("INSERT INTO calls VALUES (NULL,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
+            time.time(), *(clean(event.get(k)) for k in (
+                "session_id", "turn_id", "agent_id", "agent_type", "model",
+                "reasoning_effort", "status")), *normalize(event.get("token_usage"))))
+
+
+def mark():
+    with db() as c:
+        c.execute("INSERT OR REPLACE INTO settings VALUES ('mark',?)", (time.time(),))
+    print("New measurement window started; existing records preserved.")
+
+
+def aggregate(rows):
+    n = len(rows)
+    def metric(key):
+        known = [r[key] for r in rows if r[key] is not None]
+        return {"observed": sum(known) if known else None, "coverage": f"{len(known)}/{n}"}
+    result = {k: metric(k) for k in ("input", "cached", "output", "reasoning", "total")}
+    uncached = [r["input"] - r["cached"] for r in rows if r["input"] is not None and r["cached"] is not None]
+    result["uncached"] = {"observed": sum(uncached) if uncached else None, "coverage": f"{len(uncached)}/{n}"}
+    return {"hook_attempts": n, **result}
+
+
+def report():
+    with db() as c:
+        c.row_factory = sqlite3.Row
+        start = c.execute("SELECT value FROM settings WHERE key='mark'").fetchone()
+        if start is None:
+            print("No measurement window. Run mark before a fresh test.")
+            return
+        rows = c.execute("SELECT * FROM calls WHERE at >= ? ORDER BY id", (start[0],)).fetchall()
+    groups = {}
+    for r in rows:
+        key = tuple(r[k] for k in ("session", "turn", "agent", "role", "model", "effort"))
+        groups.setdefault(key, []).append(r)
+    names = ("session", "turn", "agent", "role", "model", "effort")
+    print(json.dumps({"source": EVENT, "scope": "test checkout only; since mark",
+        "note": "Missing agent identity is unassigned, not inferred principal. Counts are hook deliveries, not billing. Cached and reasoning are subsets. Multiple hook registrations may duplicate observations.",
+        "total": aggregate(rows),
+        "groups": [{**dict(zip(names, k)), **aggregate(v)} for k, v in groups.items()]}, indent=2))
+
+
+def install(remove=False):
+    home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+    path = home / "hooks.json"
+    config = json.loads(path.read_text(encoding="utf-8-sig")) if path.exists() else {"hooks": {}}
+    hooks = config.setdefault("hooks", {})
+    groups = hooks.setdefault(EVENT, [])
+    # Windows command quoting follows CreateProcess conventions; executable and script are absolute.
+    command = subprocess.list2cmdline([sys.executable, str(Path(__file__).resolve()), "record"])
+    handler = {"type": "command", "command": command, "timeout": 10}
+    present = any(handler in g.get("hooks", []) for g in groups)
+    if remove:
+        for g in groups:
+            g["hooks"] = [h for h in g.get("hooks", []) if h != handler]
+        hooks[EVENT] = [g for g in groups if g.get("hooks")]
+        if not present:
+            print("Probe hook not registered; no changes.")
+            return
+    else:
+        if present:
+            print("Probe hook already registered; no changes.")
+            return
+        groups.append({"hooks": [handler]})
+    home.mkdir(parents=True, exist_ok=True)
+    # Preserve other hook definitions; save an exclusive backup before any change.
+    if path.exists():
+        backup = home / ("hooks.json.dromar-backup-" + str(time.time_ns()))
+        with backup.open("xb") as f:
+            f.write(path.read_bytes())
+    tmp = home / ("hooks.json.dromar-tmp-" + str(time.time_ns()))
+    tmp.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+    print(("Removed" if remove else "Registered") + " probe hook: " + str(path))
+    if not remove:
+        print("Review/trust this exact hook in Codex before running it.")
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("action", choices=["install", "remove", "mark", "record", "report"])
+    a = p.parse_args()
+    if a.action == "record":
+        event = json.load(sys.stdin)
+        if isinstance(event, dict):
+            record(event)
+    elif a.action == "install":
+        install()
+    elif a.action == "remove":
+        install(True)
+    elif a.action == "mark":
+        mark()
+    else:
+        report()
+
+
+if __name__ == "__main__":
+    main()
