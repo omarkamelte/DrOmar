@@ -135,6 +135,20 @@ class ContractTests(unittest.TestCase):
         hook=self.host.hooks["pre_tool_call"]
         self.assertEqual(hook(tool_name="terminal",args={},session_id="s")["action"],"block")
         self.turn("done")
+    def test_activity_notice_precedes_summary_and_deduplicates(self):
+        self.configured()
+        self.turn("Read project sources",turn_id="t",model="gpt-6.3-astra")
+        hooks=self.host.hooks
+        for path in ("first.txt","second.txt"):
+            hooks["pre_tool_call"](tool_name="read_file",args={"path":path},session_id="s",turn_id="t")
+        self.assertEqual(len(self.host.notices),1)
+        self.assertIn("Inspecting source material",self.host.notices[0])
+        self.assertNotIn(".txt",self.host.notices[0])
+        hooks["post_llm_call"](session_id="s",turn_id="t")
+        hooks["post_llm_call"](session_id="s",turn_id="t")
+        self.assertEqual(len(self.host.notices),2)
+        self.assertIn("Execution summary",self.host.notices[-1])
+
     def test_mission_notice(self):
         self.configured()
         result=self.call("dromar_plan",{"steps":[{"role":"architect","skills":["solution-architect"],"goal":"Review design"}]})
@@ -142,7 +156,7 @@ class ContractTests(unittest.TestCase):
         self.assertNotIn("plan",result)
         self.assertNotIn("fallback",result)
         self.assertIn("Architect",self.host.notices[-1])
-        self.assertIn("solution-architect",self.host.notices[-1])
+        self.assertNotIn("solution-architect",self.host.notices[-1])
         self.assertIn("Review design",self.host.notices[-1])
     def test_one_plan_then_real_async_summary(self):
         self.configured()

@@ -20,6 +20,7 @@ from .core.store import UserStore, project_id
 from .core.config import Config
 from .core.commands import product_command, legacy_command
 from .core.identity import PLUGIN_ID, state_path
+from .core.progress import MODES, activity, publish
 from .core.reasoning import cached_efforts
 from .core.mission import Missions, planned_steps, frame, clean
 from .core.capabilities import Capabilities
@@ -52,6 +53,7 @@ def register(ctx):
     fallback_sessions=set()
     consumed_config=set()
     missions=Missions()
+    presentation={}
     def notice(message):
         if not message: return True
         try:
@@ -70,6 +72,11 @@ def register(ctx):
         except RuntimeError as exc: return str(exc)
         action=raw_args.strip().casefold()
         if not session_id: return "Start a normal Hermes session first (session ID unavailable)."
+        if action=="view" or action.startswith("view "):
+            mode=action.removeprefix("view").strip()
+            if mode in MODES: presentation[session_id]=mode
+            elif mode: return "Use /dromar view normal, detailed, or debug."
+            return "DrOmar view: "+presentation.get(session_id,"normal")
         project=scope()
         perf=perf_command(s,project,session_id,raw_args,redact,lambda:project_catalog(resolve_agent_cwd()))
         if perf is not None: return render(perf,s.setting("ui_colors","icons"))
@@ -209,7 +216,9 @@ def register(ctx):
                     message=None
                     if not m.sent:
                         message=m.preview([{"role":"principal-engineer","name":"DrOmar","model":clean(m.model),"effort":m.effort or "not reported","skills":[],"scripts":[],"goal":"Handle the request directly."}])
-                notice(message)
+                status=activity(tool_name,args,presentation.get(session_id,"normal"))
+                if status: publish(ctx,m,status)
+                else: notice(message)
             return None
         c,s=services()
         if tool_name in {"dromar_propose","dromar_evolve","dromar_calculate","dromar_skill","dromar_catalog","dromar_plan"} and not c.active(session_id):
@@ -257,6 +266,9 @@ def register(ctx):
                     if not isinstance(prior,str): return {"action":"block","message":"Expected text delegation context."}
                     agent=caps.agents[role]
                     copy["context"]=prior+"\nDrOmar agent: "+agent.get("name",role)+". "+agent["description"]+"\nSelected skill IDs: "+(", ".join(skill_ids) or "none")+". Selected formula IDs: "+(", ".join(script_ids) or "none")+". Load only needed selected skills via native skill_view (bundled " + PLUGIN_ID + ":ID, trusted project plain ID) or dromar_skill for learned text; use dromar_calculate for selected formulas. Respect approvals and trust checks. Do not load unrelated skill bodies. Report actual results."
+                    if role=="reader":
+                        copy["context"]+=("\nReturn at most eight findings, each with a source path or URL and location, "
+                                           "plus any evidence gaps. Do not reproduce whole files or turn this into an implementation task.")
                     changed.append(copy)
                 try:
                     steps=planned_steps(tasks,caps,model_catalog(s))

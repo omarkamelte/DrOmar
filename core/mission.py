@@ -34,9 +34,7 @@ def signature(step):
     return (step["role"],step["model"],step["effort"],tuple(step["skills"]),tuple(step["scripts"]))
 
 def step_line(step):
-    skills=", ".join(step["skills"]) or "none"
-    scripts=" | Scripts: "+", ".join(step["scripts"]) if step["scripts"] else ""
-    return f"👤 {step['name']} | {step['model']} | {step['effort']} | Skills: {skills}{scripts}\n  {step['goal']}"
+    return f"{step['goal']} — {step['name']} (requested: {step['model']}, {step['effort']})"
 
 def mission_preview(tasks,caps,catalog):
     return frame("Mission Plan",[step_line(s) for s in planned_steps(tasks,caps,catalog)])
@@ -56,10 +54,12 @@ class Mission:
         self.background_ids=set();self.seen_receipts=set();self.uncorrelated=False
         self.ledger_id=None;self.ledger_error=False
         self.started=monotonic();self.finished=None;self.details={}
+        self.progress_seen=set();self.progress_handle=None
     def preview(self,steps):
         if not self.sent:
             self.steps=list(steps);self.sent=True
-            return frame("Mission Plan",[step_line(s) for s in steps])
+            return "Mission Plan"+ (f" · #{self.ledger_id}" if self.ledger_id else "")+"\n"+"\n".join(
+                f"Pending: {s['goal']} — {s['name']}" for s in steps)
         old=Counter(map(signature,self.steps));seen=Counter();added=[]
         for step in steps:
             key=signature(step);seen[key]+=1
