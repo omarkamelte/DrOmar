@@ -91,7 +91,7 @@ def register(ctx):
         entries=project_catalog(resolve_agent_cwd())
         project_disabled=s.disabled_project_skills(p)
         descriptions="; ".join(r["id"]+": "+r["description"]+" (skills "+", ".join([x for x in r["skills"] if x not in disabled]+["project:"+x for x in role_skills(entries,r["id"],project_disabled)])+")" for r in enabled)
-        result["context"]+="\nAvailable roles: "+descriptions+"\nUse native delegate_task with engomar_role and engomar_complexity only when justified; show actual route receipts. Use engomar:skill via skill_view on demand. Project skill names are discovery hints, not proof of trust or availability. Load only relevant enabled project skills via native skill_view (plain name), respecting Hermes project trust and scan results. If unavailable, tell the user; do not read raw files to bypass trust or quarantine. Do not copy project skills into EngOmar or modify them. For reusable improvements call engomar_propose; do not change your own installation. Only the user can apply proposals using Evolve. Retrieve learned text skills using engomar_skill. Reuse registered formulas using engomar_calculate; avoid model arithmetic when a validated formula exists."
+        result["context"]+="\nAvailable roles: "+descriptions+"\nUse native delegate_task with engomar_role and engomar_complexity only when justified; show actual route receipts. Use bundled EngOmar skills via native skill_view (engomar:SKILL_ID) on demand; use only relevant enabled skills. Prefer project-specific rules over generic defaults. Use native skill_view for supporting references. Project skill names are discovery hints, not proof of trust or availability. Load only relevant enabled project skills via native skill_view (plain name), respecting Hermes project trust and scan results. If unavailable, tell the user; do not read raw files to bypass trust or quarantine. Do not copy project skills into EngOmar or modify them. For reusable improvements call engomar_propose; do not change your own installation. Only the user can apply proposals using Evolve. Retrieve learned text skills using engomar_skill. Reuse registered formulas using engomar_calculate; avoid model arithmetic when a validated formula exists."
         return result
     def pre_tool_call(tool_name="",args=None,session_id="",**kwargs):
         args=args or {}
@@ -125,11 +125,12 @@ def register(ctx):
                 for task in tasks:
                     role=task["engomar_role"]
                     names=role_skills(entries,role,blocked)
+                    official=[x for x in s.agents()[role]["skills"] if x not in s.disabled_skills()]
                     copy=dict(task)
-                    if names:
+                    if names or official:
                         prior=copy.get("context") or ""
                         if not isinstance(prior,str): return {"action":"block","message":"Expected text delegation context."}
-                        copy["context"]=prior+"\nEngOmar project skills for your role (load relevant ones via native skill_view before work; follow repository policies): "+", ".join(names)+". Respect native trust and quarantine; if unavailable, report it rather than reading raw files. Read supporting references through the native skill tool; do not copy private skills outside this project."
+                        copy["context"]=prior+"\nEngOmar bundled skills for your role (load only relevant enabled skills via native skill_view using engomar:ID): "+", ".join(official)+".\nEngOmar project skills for your role (load relevant ones via native skill_view before work; follow repository policies): "+", ".join(names)+". Respect native trust and quarantine; if unavailable, report it rather than reading raw files. Read supporting references through the native skill tool; do not copy private skills outside this project."
                     changed.append(copy)
                 if changed!=tasks: return {"action":"modify","args":{"tasks":changed}}
         return None

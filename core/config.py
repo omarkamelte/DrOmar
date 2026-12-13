@@ -33,7 +33,8 @@ class Config:
     def roster(self):
         locked=self.s.overrides()
         entries=self.project_entries(); disabled=self.s.disabled_project_skills(self.project) if self.project else set()
-        return "\n".join(f"{r['id']} | {'enabled' if r['enabled'] else 'disabled'} | {r.get('model','auto')} | {r['reasoning']} | skills: {', '.join(r['skills']+['project:'+x for x in role_skills(entries,r['id'],disabled)])} | {'user override' if r['id'] in locked else 'default'}" for r in self.s.agents().values())
+        official_disabled=self.s.disabled_skills()
+        return "\n".join(f"{r['id']} | {'enabled' if r['enabled'] else 'disabled'} | {r.get('model','auto')} | {r['reasoning']} | skills: {', '.join([x for x in r['skills'] if x not in official_disabled]+['project:'+x for x in role_skills(entries,r['id'],disabled)])} | {'user override' if r['id'] in locked else 'default'}" for r in self.s.agents().values())
     def models(self):
         cat=self.s.catalog()
         result=["Confirmed by user: "+repr(cat),"Hermes picker cache (advertised, may be stale): "+repr(self.advertised)]

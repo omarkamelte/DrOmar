@@ -2,7 +2,7 @@
 
 **Ask. Execute. Evolve.** Local-first, self-evolving multi-agent engineering framework. Hermes first; OpenAI only in the current preview. All 14 initial roles start with low reasoning. A cheap adequate model is preferred over a larger model where possible. This is a heuristic, not a measured token saving.
 
-## Install and use (0.5.1 qualification preview)
+## Install and use (0.5.2 qualification preview)
 
 Requires Hermes with its native plugin, delegation provider and auxiliary LLM APIs. Start with a test project and review the plugin source and requested capabilities. From the terminal:
 
@@ -48,6 +48,10 @@ If your Hermes version cannot change the backend live, configure it per [Sprint 
 | Evolve EngOmar | session | Explicitly authorize one local evolution batch |
 
 Portable shell commands: `hermes plugins install omarkamelte/EngOmar` and `hermes plugins update engomar`. On PowerShell, inspect and import the repository's EngOmar.psm1 to expose Install-EngOmar and Update-EngOmar. Hyphenated commands are intentional: no global shell aliases are overwritten. For pinned updates, explicitly select a new reviewed full commit SHA using the native installer. Stop/restart Hermes around updates.
+
+## Bundled starter skills
+
+Ten official skills ship inside `skills/` and are assigned to the existing 14 low-reasoning agents through `registry/agents.json`. Seven capabilities are adapted from existing engineering practice (architecture governance, independent review, motion design, architecture discovery, principal engineering, solution architecture, and SEO audit). The SEO package preserves its MIT license and references. Generic versions contain no private project rules. See [starter skills](docs/starter-skills.md).
 
 ## Project-local skills and branded PowerShell commands
 

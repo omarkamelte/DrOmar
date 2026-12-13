@@ -4,7 +4,12 @@
     "description": "Own the plan, integration and acceptance.",
     "tier": "standard",
     "skills": [
-      "engineering-workflow"
+      "engineering-workflow",
+      "architecture-governance",
+      "principal-engineering",
+      "solution-architect",
+      "architecture-reviewer",
+      "improve-codebase-architecture"
     ],
     "enabled": true,
     "reasoning": "low",
@@ -15,7 +20,11 @@
     "description": "Design architecture, interfaces and scalability.",
     "tier": "complex",
     "skills": [
-      "engineering-workflow"
+      "engineering-workflow",
+      "architecture-governance",
+      "solution-architect",
+      "improve-codebase-architecture",
+      "architecture-reviewer"
     ],
     "enabled": true,
     "reasoning": "low",
@@ -26,7 +35,9 @@
     "description": "Implement focused code changes and tests.",
     "tier": "standard",
     "skills": [
-      "engineering-workflow"
+      "engineering-workflow",
+      "principal-engineering",
+      "improve-codebase-architecture"
     ],
     "enabled": true,
     "reasoning": "low",
@@ -37,7 +48,10 @@
     "description": "Backend, APIs and database implementation.",
     "tier": "standard",
     "skills": [
-      "engineering-workflow"
+      "engineering-workflow",
+      "principal-engineering",
+      "solution-architect",
+      "improve-codebase-architecture"
     ],
     "enabled": true,
     "reasoning": "low",
@@ -48,7 +62,10 @@
     "description": "Frontend implementation and accessibility.",
     "tier": "standard",
     "skills": [
-      "engineering-workflow"
+      "engineering-workflow",
+      "principal-engineering",
+      "motion-designer",
+      "seo-audit"
     ],
     "enabled": true,
     "reasoning": "low",
@@ -59,7 +76,9 @@
     "description": "UX review and user journeys.",
     "tier": "standard",
     "skills": [
-      "engineering-workflow"
+      "engineering-workflow",
+      "motion-designer",
+      "seo-audit"
     ],
     "enabled": true,
     "reasoning": "low",
@@ -70,7 +89,9 @@
     "description": "Execute tests and reproduce failures.",
     "tier": "standard",
     "skills": [
-      "validation"
+      "validation",
+      "motion-designer",
+      "architecture-reviewer"
     ],
     "enabled": true,
     "reasoning": "low",
@@ -81,7 +102,10 @@
     "description": "Threat model and independently review security.",
     "tier": "complex",
     "skills": [
-      "validation"
+      "validation",
+      "architecture-governance",
+      "principal-engineering",
+      "architecture-reviewer"
     ],
     "enabled": true,
     "reasoning": "low",
@@ -92,7 +116,12 @@
     "description": "Review correctness and regressions independently.",
     "tier": "complex",
     "skills": [
-      "validation"
+      "validation",
+      "architecture-reviewer",
+      "principal-engineering",
+      "improve-codebase-architecture",
+      "motion-designer",
+      "seo-audit"
     ],
     "enabled": true,
     "reasoning": "low",
@@ -103,7 +132,9 @@
     "description": "Build, deploy and monitor within user authority.",
     "tier": "standard",
     "skills": [
-      "validation"
+      "validation",
+      "principal-engineering",
+      "architecture-reviewer"
     ],
     "enabled": true,
     "reasoning": "low",
@@ -114,7 +145,8 @@
     "description": "Find and cite relevant evidence.",
     "tier": "quick",
     "skills": [
-      "research"
+      "research",
+      "seo-audit"
     ],
     "enabled": true,
     "reasoning": "low",
@@ -136,7 +168,9 @@
     "description": "Propose and build reusable capabilities.",
     "tier": "standard",
     "skills": [
-      "engineering-workflow"
+      "engineering-workflow",
+      "principal-engineering",
+      "improve-codebase-architecture"
     ],
     "enabled": true,
     "reasoning": "low",

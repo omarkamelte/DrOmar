@@ -7,8 +7,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from .routing import roles, valid_model, PROVIDERS, EFFORTS
 
-SKILLS = ("engineering-workflow", "validation", "research")
 ROOT = Path(__file__).resolve().parents[1]
+SKILLS = tuple(sorted(p.name for p in (ROOT / "skills").iterdir() if p.is_dir() and (p / "SKILL.md").is_file()))
 
 def project_id(cwd):
     path = Path(cwd).resolve()

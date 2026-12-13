@@ -72,6 +72,14 @@ class ContractTests(unittest.TestCase):
         result=self.host.hooks["pre_tool_call"](tool_name="delegate_task",args={"tasks":[{"engomar_role":"backend"}]},session_id="s")
         self.assertEqual(result["action"],"block")
         self.assertEqual(self.host.hooks["pre_tool_call"](tool_name="delegate_task",args={"tasks":[{}]},session_id="s")["action"],"block")
+    def test_bundled_skills_in_child_context(self):
+        self.configured()
+        reply=self.host.hooks["pre_tool_call"](tool_name="delegate_task",args={"tasks":[{"engomar_role":"architect","goal":"review","context":"base"}]},session_id="s")
+        self.assertEqual(reply["action"],"modify")
+        self.assertIn("architecture-governance",reply["args"]["tasks"][0]["context"])
+        self.turn("Config EngOmar"); self.turn("disable skill architecture-governance"); self.turn("done")
+        reply=self.host.hooks["pre_tool_call"](tool_name="delegate_task",args={"tasks":[{"engomar_role":"architect","goal":"review","context":"base"}]},session_id="s")
+        self.assertNotIn("architecture-governance",reply["args"]["tasks"][0]["context"])
     def test_project_skills_child_context_and_no_raw_model_access(self):
         path=self.root/".agents"/"skills"/"solution-architect"
         path.mkdir(parents=True)
