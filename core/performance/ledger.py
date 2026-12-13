@@ -7,19 +7,10 @@ from ..mission import number
 def digest(value):return hashlib.sha256(str(value).encode("utf-8")).hexdigest()
 def duration(value):
     return float(value) if isinstance(value,(int,float)) and not isinstance(value,bool) and math.isfinite(value) and value>=0 else None
-def metric(usage,*names):return number(usage,*names)
+from ..accounting import breakdown as raw_breakdown, merge, sql_total, sql_full
+
 def breakdown(usage):
-    i=metric(usage,"input_tokens","prompt_tokens");o=metric(usage,"output_tokens","completion_tokens")
-    t=metric(usage,"total_tokens")
-    def nested(*names):
-        for name in names:
-            x=usage.get(name) if isinstance(usage,dict) else getattr(usage,name,None)
-            if x is not None:return x
-        return None
-    c=metric(usage,"cached_tokens","cached_input_tokens","cache_read_input_tokens","cache_read_tokens")
-    r=metric(usage,"reasoning_tokens")
-    if c is None:c=metric(nested("input_tokens_details","prompt_tokens_details"),"cached_tokens")
-    if r is None:r=metric(nested("output_tokens_details","completion_tokens_details"),"reasoning_tokens")
+    i,o,c,r,t=raw_breakdown(usage)
     return i,o,c,r,t if t is not None else i+o if i is not None and o is not None else None
 
 class Ledger:
@@ -34,6 +25,8 @@ class Ledger:
             CREATE TABLE IF NOT EXISTS eo_contributions (mission INTEGER NOT NULL,task TEXT NOT NULL,kind TEXT NOT NULL,source TEXT NOT NULL,PRIMARY KEY(mission,task,kind,source));
             CREATE TABLE IF NOT EXISTS eo_votes (mission INTEGER NOT NULL,kind TEXT NOT NULL,target TEXT NOT NULL,rating INTEGER NOT NULL CHECK(rating IN(-2,-1,1,2)),reason TEXT NOT NULL,created REAL NOT NULL,PRIMARY KEY(mission,kind,target));
             CREATE TABLE IF NOT EXISTS eo_proposal_links (project TEXT NOT NULL,proposal INTEGER NOT NULL,kind TEXT NOT NULL,target TEXT NOT NULL,source TEXT NOT NULL,PRIMARY KEY(project,proposal,kind,target));
+            CREATE TABLE IF NOT EXISTS eo_usage_conflicts (mission INTEGER NOT NULL,task TEXT NOT NULL,request TEXT NOT NULL,field TEXT NOT NULL,PRIMARY KEY(mission,task,request,field));
+            CREATE TABLE IF NOT EXISTS eo_unmatched_events (event TEXT PRIMARY KEY,kind TEXT NOT NULL,created REAL NOT NULL);
             CREATE INDEX IF NOT EXISTS eo_missions_project ON eo_missions(project,id);
             CREATE INDEX IF NOT EXISTS eo_tasks_agent ON eo_task_runs(agent,mission);
             CREATE INDEX IF NOT EXISTS eo_votes_target ON eo_votes(kind,target,mission);
@@ -53,12 +46,29 @@ class Ledger:
             db.execute("""INSERT INTO eo_task_runs(mission,task,agent,status,started,finished,effort) VALUES (?,?,?,?,?,?,?) ON CONFLICT(mission,task) DO UPDATE SET status=excluded.status,finished=COALESCE(eo_task_runs.finished,excluded.finished)""",(m.ledger_id,digest(sid),c.get("role") or "unattributed",status,time.time(),None if status=="running" else time.time(),None))
             if status=="completed":
                 db.execute("INSERT OR IGNORE INTO eo_contributions VALUES (?,?,?,?)",(m.ledger_id,digest(sid),"task-completed","host-receipt"))
+    def unmatched(self,session,turn,delegation):
+        with self.s.db() as db:
+            db.execute("INSERT OR IGNORE INTO eo_unmatched_events VALUES (?,'continuation',?)",(digest((session,turn,delegation)),time.time()))
+            db.execute("DELETE FROM eo_unmatched_events WHERE rowid IN (SELECT rowid FROM eo_unmatched_events ORDER BY created DESC LIMIT -1 OFFSET 1000)")
     def api(self,m,sid,rid,provider,model,usage,elapsed=None,effort=None):
         if not getattr(m,"ledger_id",None) or not rid:return
         task=digest(sid)
         with self.s.db() as db:
             if not db.execute("SELECT 1 FROM eo_task_runs WHERE mission=? AND task=?",(m.ledger_id,task)).fetchone():return
-            db.execute("INSERT OR IGNORE INTO eo_api_usage VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",(m.ledger_id,task,digest(rid),str(provider)[:60],str(model)[:160],*breakdown(usage),duration(elapsed),time.time(),str(effort)[:30] if effort else None))
+            request=digest(rid)
+            fields=("provider","model","input_tokens","output_tokens","cached_tokens","reasoning_tokens","total_tokens","duration","effort")
+            incoming=(str(provider)[:60] if provider else None,str(model)[:160] if model else None,*raw_breakdown(usage),duration(elapsed),str(effort)[:30] if effort else None)
+            db.execute("BEGIN IMMEDIATE")
+            row=db.execute("SELECT "+",".join(fields)+" FROM eo_api_usage WHERE mission=? AND task=? AND request=?",(m.ledger_id,task,request)).fetchone()
+            if row is None:
+                db.execute("INSERT INTO eo_api_usage VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",(m.ledger_id,task,request,*incoming[:-1],time.time(),incoming[-1]))
+            else:
+                previous=tuple(row[k] for k in fields)
+                values,conflicts=merge(previous,incoming)
+                if values!=previous:db.execute("UPDATE eo_api_usage SET "+",".join(k+"=?" for k in fields)+" WHERE mission=? AND task=? AND request=?",(*values,m.ledger_id,task,request))
+                for idx in conflicts:
+                    db.execute("INSERT OR IGNORE INTO eo_usage_conflicts VALUES (?,?,?,?)",(m.ledger_id,task,request,fields[idx]))
+                if conflicts:m.receipt_conflicts.add((sid,rid))
     def skill(self,m,sid,skill,event):
         if not getattr(m,"ledger_id",None) or not event or not skill:return
         with self.s.db() as db:

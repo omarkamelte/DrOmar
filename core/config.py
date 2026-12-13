@@ -15,8 +15,8 @@ HELP = """Quick commands (case insensitive):
 setmodel agnt03 model 05 | change Reader model to terra
 setthink Reader low | disable Researcher | enable Researcher
 models | agents | skills | scripts | done
-agent perf [NAME] | skill perf [NAME] | usage all | suggestions [NAME]
-rename Reader Ali | resetname Ali | good/bad/vgood/vbad [NAME]
+agent perf [-NAME] | skill perf [-NAME] | usage all | suggestions [-NAME]
+rename -Reader Ali | resetname -Ali | good/bad/vgood/vbad [-NAME]
 ask <natural-language configuration request> (AI fallback)
 Other commands:
 confirm models openai-codex MODEL_ID MODEL_ID
@@ -146,7 +146,7 @@ class Config:
                 if len(items)<4: raise ValueError("Specify provider and model IDs.")
                 self.s.confirm_catalog(items[2],items[3:])
                 return "Confirmed catalog saved. Hermes still validates access at dispatch."
-            m=re.fullmatch(r"(enable|disable) (agent|skill) ((?:project:)?[a-z0-9-]+)",lower)
+            m=re.fullmatch(r"(enable|disable) (agent|skill) ((?:project:)?[\w-]+)",lower)
             if m:
                 enabled=m[1]=="enable"
                 if m[2]=="agent": self.s.update_agent(self.agent_id(m[3]),enabled=enabled)
@@ -156,7 +156,7 @@ class Config:
                     self.s.set_project_skill(self.project,sid,enabled)
                 else: self.s.set_skill(m[3],enabled)
                 return f"{m[2]} {m[3]} {'enabled' if enabled else 'disabled'}. User choice saved."
-            m=re.fullmatch(r"set ([a-z0-9-]+) (model|reasoning) ([a-z0-9._ -]+)",lower)
+            m=re.fullmatch(r"set ([\w-]+) (model|reasoning) ([a-z0-9._ -]+)",lower)
             if m:
                 aid, field, value=m.groups()
                 aid=self.agent_id(aid)

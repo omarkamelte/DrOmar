@@ -1,6 +1,7 @@
 """Evidence-linked suggestions; does not change routes or capabilities."""
 import time
 from statistics import median
+from ..accounting import sql_total, sql_full
 from ..improvement.policy import policy
 
 def analyze(store,project):
@@ -29,7 +30,7 @@ def analyze(store,project):
             add("agent",r["agent"],"negative-task","Investigate repeated negative ratings on individual tasks. Review evidence, not token count alone.")
         # Outlier signal only; tasks with the same role/model may still differ in difficulty.
         series={}
-        for r in db.execute("SELECT t.agent,t.id,MIN(u.model) model,SUM(u.total_tokens) tokens FROM eo_task_runs t JOIN eo_missions m ON m.id=t.mission JOIN eo_api_usage u ON u.mission=t.mission AND u.task=t.task WHERE m.project=? AND m.kind='mission' AND t.status='completed' AND t.agent!='unattributed' GROUP BY t.id HAVING COUNT(*)=COUNT(u.total_tokens) AND COUNT(DISTINCT u.model)=1 ORDER BY t.id DESC",(project,)):
+        for r in db.execute("SELECT t.agent,t.id,MIN(u.model) model,SUM("+sql_total()+") tokens FROM eo_task_runs t JOIN eo_missions m ON m.id=t.mission JOIN eo_api_usage u ON u.mission=t.mission AND u.task=t.task WHERE m.project=? AND m.kind='mission' AND t.status='completed' AND t.agent!='unattributed' GROUP BY t.id HAVING COUNT(*)=SUM(CASE WHEN "+sql_full()+" THEN 1 ELSE 0 END) AND COUNT(DISTINCT u.model)=1 ORDER BY t.id DESC",(project,)):
             key=(r["agent"],r["model"])
             values=series.setdefault(key,[])
             if len(values)<8:values.append(r["tokens"])

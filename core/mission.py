@@ -39,14 +39,11 @@ def step_line(step):
 def mission_preview(tasks,caps,catalog):
     return frame("Mission Plan",[step_line(s) for s in planned_steps(tasks,caps,catalog)])
 
-def number(usage,*names):
-    for n in names:
-        v=usage.get(n) if isinstance(usage,dict) else getattr(usage,n,None)
-        if isinstance(v,int) and not isinstance(v,bool) and v>=0: return v
-    return None
+from .accounting import number, breakdown, merge, amount
 
 def usage_pair(usage):
-    return (number(usage,"input_tokens","prompt_tokens"),number(usage,"output_tokens","completion_tokens"),number(usage,"total_tokens"))
+    i,o,_,_,t=breakdown(usage)
+    return i,o,t
 
 class Mission:
     def __init__(self,session,turn,model,effort=None):
@@ -57,7 +54,7 @@ class Mission:
         self.reported_skills=set();self.queued_updates=[]
         self.observation_id=uuid4().hex;self.project=None;self.extra_capabilities=set();self.new_proposals=0;self.assisted_proposal_used=False
         self.background_ids=set();self.seen_receipts=set();self.uncorrelated=False
-        self.ledger_id=None;self.ledger_error=False
+        self.ledger_id=None;self.ledger_error=False;self.receipt_conflicts=set()
     def preview(self,steps):
         if not self.sent:
             self.steps=list(steps);self.sent=True
@@ -110,7 +107,13 @@ class Mission:
     def record(self,session_id,request_id,model,usage):
         if not request_id: return
         key=(session_id,request_id)
-        if key not in self.requests: self.requests[key]=(clean(model or "not reported"),*usage_pair(usage))
+        incoming=(clean(model or "not reported"),*usage_pair(usage))
+        old=self.requests.get(key)
+        if old is None:self.requests[key]=incoming
+        else:
+            values,conflicts=merge((None if old[0]=="not reported" else old[0],*old[1:]),(None if incoming[0]=="not reported" else incoming[0],*incoming[1:]))
+            self.requests[key]=(values[0] or "not reported",*values[1:])
+            if conflicts:self.receipt_conflicts.add(key)
     def receipt(self,call_id,payload,status):
         if call_id and call_id in self.seen_receipts: return
         entries=[e for e in self.expected if e["call"]==call_id and not e["rejected"]]
@@ -129,7 +132,7 @@ class Mission:
     def accept_completion(self,delegation_id=None):
         if delegation_id in self.background_ids:
             self.background_ids.discard(delegation_id)
-        elif len(self.background_ids)==1:
+        elif delegation_id is None and len(self.background_ids)==1:
             self.background_ids.clear()
         elif self.background_ids:
             # Multiple unidentifiable deliveries are not safely assignable.
@@ -150,12 +153,9 @@ class Mission:
             group["statuses"].append(status)
             group["full"]=group["full"] and bool(req)
             for _,i,o,total in req:
-                if total is not None: amount=total;full=True
-                elif i is not None and o is not None: amount=i+o;full=True
-                else: amount=(i or 0)+(o or 0);full=False
-                observed=total is not None or i is not None or o is not None
+                known_amount,full,observed=amount(i,o,total)
                 group["has"]|=observed
-                group["amount"]+=amount
+                group["amount"]+=known_amount
                 group["full"]&=full
         for (name,models),g in grouped.items():
             known+=g["amount"];complete&=g["full"];has_numbers|=g["has"]
@@ -173,6 +173,7 @@ class Mission:
         rows.append(("🪙 Total observed: "+f"{known:,} tokens") if has_numbers else "🪙 Total observed: not reported")
         rows.append("Main-loop usage only"+(" · partial / missing data" if not complete else "")+"; not a billing total.")
         if self.new_proposals: rows.append(f"+ {self.new_proposals} improvement opportunities | Evolve-Plan DrOmar")
+        if self.receipt_conflicts:rows.append("⚠ Conflicting usage receipts; first reported values retained.")
         if self.ledger_error:rows.append("⚠ Persistent ledger may be incomplete; local database write failed.")
         if self.ledger_id:
             rows.insert(0,f"Mission #{self.ledger_id}")
@@ -182,7 +183,7 @@ class Mission:
 class Missions:
     """Keep concurrent parent missions isolated; only resume a verified host continuation."""
     def __init__(self):
-        self.lock=RLock();self.active={};self.by_child={};self.by_turn={};self.history=[]
+        self.lock=RLock();self.active={};self.by_child={};self.by_turn={};self.history=[];self.unmatched=[]
     def begin(self,sid,turn,model,continuation=False,origin_turn=None,delegation_id=None,effort=None):
         with self.lock:
             current=self.by_turn.get((sid,turn)) if turn else None
@@ -195,8 +196,7 @@ class Missions:
                     candidates=[m for m in candidates if origin_turn in m.parent_turns]
                 if delegation_id:
                     matched=[m for m in candidates if delegation_id in m.background_ids]
-                    if matched: candidates=matched
-                    elif len(candidates)>1: candidates=[]
+                    candidates=matched
                 if len(candidates)==1:
                     m=candidates[0]
                     m.accept_completion(delegation_id)
@@ -204,7 +204,10 @@ class Missions:
                     self.active[sid]=m
                     return m
             m=Mission(sid,turn,model,effort)
-            if continuation: m.uncorrelated=True
+            if continuation:
+                m.uncorrelated=True
+                self.unmatched.append((sid,turn,delegation_id))
+                self.unmatched=self.unmatched[-128:]
             self.active[sid]=m;self.history.append(m)
             if turn: self.by_turn[(sid,turn)]=m
             if len(self.history)>128:
@@ -243,7 +246,7 @@ class Missions:
     def record(self,sid,turn,rid,model,usage):
         with self.lock:
             m=self.get(sid,turn)
-            if not m or m.summary_sent: return
+            if not m: return
             m.record(sid,rid,model,usage)
     def finish(self,sid,turn):
         with self.lock:

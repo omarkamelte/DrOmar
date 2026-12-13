@@ -6,6 +6,7 @@ import time
 from uuid import uuid4
 from .core.performance.ledger import Ledger
 from .core.performance.commands import handle as perf_command
+from .core.performance.aliases import references
 from .core.performance.analyzer import analyze
 from .core.ui.panels import render
 from .core.improvement.policy import policy
@@ -71,7 +72,7 @@ def register(ctx):
         action=raw_args.strip().casefold()
         if not session_id: return "Start a normal Hermes session first (session ID unavailable)."
         project=scope()
-        perf=perf_command(s,project,session_id,raw_args,redact,lambda:project_catalog(resolve_agent_cwd()))
+        perf=perf_command(s,project,session_id,raw_args,redact,lambda:project_catalog(resolve_agent_cwd()),explicit=True)
         if perf is not None: return render(perf,s.setting("ui_colors","icons"))
         if action=="ask":
             cat=model_catalog(s)
@@ -151,7 +152,7 @@ def register(ctx):
                 except ValueError as exc: message="No changes: "+str(exc)
                 return {"action":"block","message":message}
             if c.active(session_id) or s.session_info(session_id).get("configuring"):
-                perf=perf_command(s,p,session_id,user_message,redact,lambda:project_catalog(resolve_agent_cwd()))
+                perf=perf_command(s,p,session_id,user_message,redact,lambda:project_catalog(resolve_agent_cwd()),explicit=bool(s.session_info(session_id).get("configuring")))
                 if perf is not None:return {"action":"block","message":render(perf,s.setting("ui_colors","icons"))}
             if normalized in commands:
                 return {"action":"block","message":command(commands[normalized],session_id=session_id,platform=platform,**kwargs)}
@@ -192,6 +193,8 @@ def register(ctx):
         enabled=[r for r in s.agents().values() if r["enabled"]]
         descriptions="; ".join(r.get("name",r["id"])+" ["+r["id"]+"]: "+r["description"] for r in enabled)
         result["context"]+="\nAvailable agents: "+descriptions+"\nIdentify yourself as DrOmar. Handle simple requests directly; delegate only justified independent work. For a mission call dromar_plan with selected steps before substantive execution. DrOmar renders its own plan and change notices; NEVER repeat them in commentary or the final answer. If delivery is explicitly unavailable, use the tool-provided fallback once. Let Hermes display normal activity. Only return the requested answer, not a second execution report. Do not use grep, logs or extra tools to verify model/token statistics; the plugin reports observed usage separately. If the task requires actual model/effort and the receipt is missing, state that briefly. Do not wait for extra approval unless otherwise required. Before choosing specialist skills or reusable scripts, query dromar_catalog for the role or scripts. Choose only relevant enabled IDs; use dromar_skills and dromar_scripts on the delegate task if useful. Do not load entire libraries. Use native skill_view for bundled " + PLUGIN_ID + ":ID or trusted project IDs and references, dromar_skill for learned text skills. Project rules override generic guidance; do not bypass native trust or quarantine. Use registered formulas with dromar_calculate. Do not perform extra work for self-improvement. Show actual route receipts, not guessed usage."
+        refs=references(s.agents(),user_message) if not continuation else []
+        if refs:result["context"]+="\nExplicit user agent references (stable IDs): "+", ".join(refs)+". Respect enabled status and native approvals; a mention is not permission to bypass them."
         if policy(s).mode=="assisted": result["context"]+=" If you already noticed a reusable improvement during this task, you may record at most one concise proposal using dromar_propose; no extra analysis or calls solely for improvement."
         return result
     def pre_tool_call(tool_name="",args=None,session_id="",**kwargs):

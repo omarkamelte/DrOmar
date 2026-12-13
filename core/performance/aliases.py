@@ -3,7 +3,7 @@ import unicodedata
 
 def resolve_agent(agents,value):
     from ..commands import agent_numbers
-    key=value.strip().casefold()
+    key=unicodedata.normalize("NFC",value.strip().lstrip("-ـ")).casefold()
     if key in agents: return key
     if key in agent_numbers(agents): return agent_numbers(agents)[key]
     if key in {"omar","engomar","dromar"}: return "principal-engineer"
@@ -26,3 +26,13 @@ def rename(store,aid,name=None):
         if name is None: db.execute("DELETE FROM eo_agent_aliases WHERE agent=?",(aid,))
         else: db.execute("INSERT INTO eo_agent_aliases VALUES (?,?,?) ON CONFLICT(agent) DO UPDATE SET name=excluded.name,folded=excluded.folded",(aid,name,name.casefold()))
         store.audit(db,"local agent display name changed: "+aid)
+
+def references(agents,text):
+    """Resolve explicit mentions, never infer a role from ordinary words."""
+    if not isinstance(text,str):return []
+    found=[]
+    for m in re.finditer(r"(?<![\w-])[-ـ]([\w-]{1,32})(?![\w-])",text):
+        try:aid=resolve_agent(agents,m[1])
+        except ValueError:continue
+        if aid not in found:found.append(aid)
+    return found

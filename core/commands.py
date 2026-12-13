@@ -44,6 +44,8 @@ def resolve_model(value,catalog):
 
 def normalize(raw):
     text=" ".join(raw.casefold().split())
+    # Config is already explicit; strip a reference marker only in the target slot.
+    text=re.sub(r"^((?:setmodel|setthink|change|set|enable agent|disable agent|enable|disable|show agent) )[-ـ](?=\S)",r"\g<1>",text)
     m=re.fullmatch(r"(?:change|set) (\S+) model (?:to )?(.+)",text)
     if m: return f"set {m[1]} model {m[2]}"
     m=re.fullmatch(r"setmodel (\S+) (?:model )?(.+)",text)
