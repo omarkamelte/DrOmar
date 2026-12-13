@@ -34,7 +34,7 @@ def signature(step):
 def step_line(step):
     skills=", ".join(step["skills"]) or "none"
     scripts=" | Scripts: "+", ".join(step["scripts"]) if step["scripts"] else ""
-    return f"{step['name']} | {step['model']} | {step['effort']} | Skills: {skills}{scripts}\n  {step['goal']}"
+    return f"👤 {step['name']} | {step['model']} | {step['effort']} | Skills: {skills}{scripts}\n  {step['goal']}"
 
 def mission_preview(tasks,caps,catalog):
     return frame("Mission Plan",[step_line(s) for s in planned_steps(tasks,caps,catalog)])
@@ -57,7 +57,7 @@ class Mission:
         self.reported_skills=set();self.queued_updates=[]
         self.observation_id=uuid4().hex;self.project=None;self.extra_capabilities=set();self.new_proposals=0;self.assisted_proposal_used=False
         self.background_ids=set();self.seen_receipts=set();self.uncorrelated=False
-        self.ledger_id=None
+        self.ledger_id=None;self.ledger_error=False
     def preview(self,steps):
         if not self.sent:
             self.steps=list(steps);self.sent=True
@@ -163,7 +163,8 @@ class Mission:
             if g["has"] and not g["full"]: val+=" (partial)"
             label=name+(f" ×{g['count']}" if g["count"]>1 else "")
             status=", ".join(sorted(set(g["statuses"])-{"parent","completed"}))
-            rows.append(f"{label} | {models} | {val}"+(" | "+status if status else ""))
+            marker="✅" if not status else "❌" if status in {"failed","error","timeout"} else "⚠"
+            rows.append(f"{marker} {label} | {models} | {val}"+(" | "+status if status else ""))
         missing=sum(e["child"] is None and not e["rejected"] for e in self.expected)
         if missing:
             complete=False;rows.append(f"{missing} dispatch(es) without linked child receipt")
@@ -172,6 +173,7 @@ class Mission:
         rows.append(("🪙 Total observed: "+f"{known:,} tokens") if has_numbers else "🪙 Total observed: not reported")
         rows.append("Main-loop usage only"+(" · partial / missing data" if not complete else "")+"; not a billing total.")
         if self.new_proposals: rows.append(f"+ {self.new_proposals} improvement opportunities | Evolve-Plan DrOmar")
+        if self.ledger_error:rows.append("⚠ Persistent ledger may be incomplete; local database write failed.")
         if self.ledger_id:
             rows.insert(0,f"Mission #{self.ledger_id}")
             rows.append("😄 vgood | 👍 good | 👎 bad | 😡 vbad")

@@ -7,6 +7,7 @@ from uuid import uuid4
 from .core.performance.ledger import Ledger
 from .core.performance.commands import handle as perf_command
 from .core.performance.analyzer import analyze
+from .core.ui.panels import render
 from .core.improvement.policy import policy
 from .core.improvement.evidence import Evidence
 from .core.improvement.observer import Observer
@@ -54,7 +55,9 @@ def register(ctx):
     def notice(message):
         if not message: return True
         try:
-            receipt=ctx.post_message(message)
+            try: mode=services()[1].setting("ui_colors","icons")
+            except (RuntimeError,sqlite3.Error):mode="icons"
+            receipt=ctx.post_message(render(message,mode))
             return bool(getattr(receipt,'ok',False) or getattr(receipt,'pending',False))
         except (AttributeError,RuntimeError,TypeError): return False
     def model_catalog(store):
@@ -68,8 +71,8 @@ def register(ctx):
         action=raw_args.strip().casefold()
         if not session_id: return "Start a normal Hermes session first (session ID unavailable)."
         project=scope()
-        perf=perf_command(s,project,session_id,raw_args,redact,project_catalog(resolve_agent_cwd()))
-        if perf is not None: return perf
+        perf=perf_command(s,project,session_id,raw_args,redact,lambda:project_catalog(resolve_agent_cwd()))
+        if perf is not None: return render(perf,s.setting("ui_colors","icons"))
         if action=="ask":
             cat=model_catalog(s)
             model=kwargs.get("model")
@@ -89,7 +92,7 @@ def register(ctx):
         if action=="config":
             Evolution(s,supported).revoke(session_id)
             s.session(session_id,project,True)
-            return config(s,**kwargs).overview()
+            return render(config(s,**kwargs).overview(),s.setting("ui_colors","icons"))
         if action=="evolve": return config(s,**kwargs).plan(project)
         if action.startswith("evolve "):
             if not c.active(session_id) or s.session_info(session_id).get("project")!=project:
@@ -99,7 +102,7 @@ def register(ctx):
                 return develop_selected(s,project,selection,session_id)
             except ValueError as exc: return "DrOmar | "+str(exc)
             except Exception as exc: return "DrOmar | Development stopped: "+type(exc).__name__
-        if action in {"plan","evolve-plan"}: return config(s,**kwargs).plan(project)
+        if action in {"plan","evolve-plan"}: return render(config(s,**kwargs).plan(project),s.setting("ui_colors","icons"))
         if action=="models": return config(s,**kwargs).models()
         if action=="agents": return config(s,**kwargs).roster()
         if action=="usage": return missions.usage(session_id)
@@ -147,19 +150,9 @@ def register(ctx):
                         dev.reject(p,pid);message=f"P{pid:02d} dismissed."
                 except ValueError as exc: message="No changes: "+str(exc)
                 return {"action":"block","message":message}
-            feedback=re.fullmatch(r"feedback dromar (good|bad)",normalized)
-            if feedback:
-                try:
-                    with missions.lock:
-                        completed=[m for m in missions.history if m.session==session_id and m.project==p and m.summary_sent]
-                        if not completed: raise ValueError("No completed mission in this session/project")
-                        key=completed[-1].observation_id
-                    Evidence(s).feedback(p,key,feedback[1]);message="Mission feedback recorded locally."
-                except ValueError as exc: message=str(exc)
-                return {"action":"block","message":message}
             if c.active(session_id) or s.session_info(session_id).get("configuring"):
-                perf=perf_command(s,p,session_id,user_message,redact,project_catalog(resolve_agent_cwd()))
-                if perf is not None:return {"action":"block","message":perf}
+                perf=perf_command(s,p,session_id,user_message,redact,lambda:project_catalog(resolve_agent_cwd()))
+                if perf is not None:return {"action":"block","message":render(perf,s.setting("ui_colors","icons"))}
             if normalized in commands:
                 return {"action":"block","message":command(commands[normalized],session_id=session_id,platform=platform,**kwargs)}
             if s.session_info(session_id).get("configuring"):
@@ -167,12 +160,13 @@ def register(ctx):
                     s.session(session_id,p)
                     return {"action":"block","message":"Config closed. Prior activation state preserved."}
                 reply=config(s,**kwargs).handle(p,user_message)
+                if normalized.startswith(("set perf ","set ui colors ","show performance thresholds")):return {"action":"block","message":reply}
                 if normalized.startswith("ask ") or reply.startswith("No configuration changed"):
                     if not valid_model(kwargs.get("model","")):
                         return {"action":"block","message":reply+"\nFor AI interpretation, use done, /model gpt-6.3-astra --reasoning low, then Config DrOmar."}
                     fallback_sessions.add(session_id)
                     return {"context":"DROMAR CONFIG MODE. Interpret ONLY the user's explicit configuration request. Use dromar_configure once to translate it to a supported simple command. Do not invent model IDs, choose ambiguous settings, change other files, run tools other than dromar_configure, or execute tasks. If uncertain ask one short question. Commands: setmodel AGENT MODEL (exact ID, family alias, number or auto), setthink AGENT LEVEL, enable AGENT, disable AGENT, show agents/models/skills/scripts. Do not ask for credentials. Show the actual tool receipt."}
-                return {"action":"block","message":reply}
+                return {"action":"block","message":render(reply,s.setting("ui_colors","icons")) if normalized in {"show performance","show metrics","show all","show agents","show skills","show scripts","show proposals"} else reply}
         if not c.active(session_id): return None
         reported_provider=kwargs.get("provider")
         reported_model=kwargs.get("model")
@@ -189,7 +183,7 @@ def register(ctx):
         mission=missions.begin(session_id,kwargs.get("turn_id"),reported_model,continuation=continuation,origin_turn=kwargs.get("parent_turn_id"),delegation_id=kwargs.get("delegation_id"),effort=kwargs.get("reasoning_effort"))
         mission.project=p
         try: Ledger(s).begin(mission)
-        except sqlite3.Error: pass
+        except sqlite3.Error: mission.ledger_error=True
         # Flush only queued additions from this mission, bound to the parent.
         with missions.lock:
             updates=list(mission.queued_updates);mission.queued_updates.clear()
@@ -316,10 +310,16 @@ def register(ctx):
             try:
                 result=ctx.llm.complete_structured(instructions=prompt,input=[{"type":"text","text":data}],json_mode=True,provider=chosen["provider"],model=chosen["model"],max_tokens=cap,timeout=60,purpose="dromar."+role_id,task=PLUGIN_ID+"_evolution")
             except Exception:
+                budget.abort()
                 ledger.aux_call(aux_id,role_id,rid,chosen["provider"],chosen["model"],None,time.monotonic()-started,"failed")
-                budget.abort();raise
-            ledger.aux_call(aux_id,role_id,rid,result.provider,result.model,getattr(result,"usage",None),time.monotonic()-started,"completed" if result.parsed is not None else "failed")
-            budget.settle(getattr(result,"usage",None))
+                raise
+            try:
+                budget.settle(getattr(result,"usage",None))
+            finally:
+                try:ledger.aux_call(aux_id,role_id,rid,result.provider,result.model,getattr(result,"usage",None),time.monotonic()-started,"completed" if result.parsed is not None else "failed")
+                except sqlite3.Error:
+                    budget.abort("Local usage ledger unavailable; further calls stopped",unknown_usage=budget.unknown_usage)
+                    raise
             if result.provider!=chosen["provider"] or result.model!=chosen["model"]:
                 budget.abort("Unexpected provider/model; further calls stopped",unknown_usage=False);raise ValueError(budget.reason)
             if result.parsed is None: raise ValueError("Invalid structured response")
@@ -483,10 +483,10 @@ def register(ctx):
                 if m and m.project and not m.summary_sent and not m.pending():
                     try:
                         final_status=kwargs.get("status")
-                        state=final_status if final_status in {"failed","error","interrupted","cancelled"} else "partial" if m.uncorrelated else "completed"
+                        state=final_status if final_status in {"failed","error","interrupted","cancelled"} else "partial" if m.uncorrelated or any(e["child"] is None and not e["rejected"] for e in m.expected) else "completed"
                         Ledger(s).finish(m,state)
                         m.new_proposals+=Observer(s).mission(m.project,m)+analyze(s,m.project)
-                    except (ValueError,sqlite3.Error): pass
+                    except (ValueError,sqlite3.Error): m.ledger_error=True
                 summary=missions.finish(session_id,turn_id)
             notice(summary)
     def post_api_request(session_id="",turn_id="",api_request_id="",provider="",model="",response_model="",usage=None,api_duration=None,**kwargs):
@@ -498,7 +498,7 @@ def register(ctx):
             m.record(session_id,api_request_id,response_model or model,usage)
             try:
                 Ledger(s).api(m,session_id,api_request_id,provider,response_model or model,usage,api_duration,kwargs.get("reasoning_effort"))
-            except sqlite3.Error:pass
+            except sqlite3.Error:m.ledger_error=True
     ctx.register_hook("pre_llm_call",pre_llm_call)
     ctx.register_hook("pre_tool_call",pre_tool_call)
     ctx.register_hook("post_api_request",post_api_request)

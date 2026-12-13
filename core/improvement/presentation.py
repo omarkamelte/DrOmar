@@ -11,12 +11,17 @@ def plan(store,project):
     counts={(r["kind"],r["subject"]):r["occurrences"] for r in e.counts(project)}
     with store.db() as db:
         links={r["proposal"]:(r["kind"],r["subject"]) for r in db.execute("SELECT kind,subject,proposal FROM eo_opportunity_links WHERE project=?",(project,))}
+        targets={}
+        if db.execute("SELECT 1 FROM sqlite_master WHERE name='eo_proposal_links'").fetchone():
+            for r in db.execute("SELECT proposal,kind,target,source FROM eo_proposal_links WHERE project=?",(project,)):
+                targets.setdefault(r["proposal"],[]).append(f"{r['kind']}:{r['target']} ({r['source']})")
     lines=[f"Mode: {p.mode} | Budget ceiling: {p.budget:,} (soft) | Max: {p.max_proposals} proposals",f"Pending: {sum(r['state']=='pending' for r in rows)} | Drafts: {sum(r['id'] in drafts and r['state']=='pending' for r in rows)}"]
     for r in rows:
         state="DRAFT" if r["state"]=="pending" and r["id"] in drafts else r["state"].upper()
         link=links.get(r["id"])
         evidence=f" | Evidence: {counts.get(link,0)} observations" if link else " | User/agent suggestion; unverified"
-        lines.append(f"P{r['id']:02d} [{state}]{evidence}")
+        if r["id"] in targets:evidence=" | "+", ".join(targets[r["id"]])
+        lines.append(f"💡 P{r['id']:02d} [{state}]{evidence}")
         lines.append("  "+clean(r["text"],300))
         if r["note"]: lines.append("  "+clean(r["note"],180))
     if not rows: lines.append("No proposals yet. Passive observation uses no model calls.")

@@ -18,6 +18,7 @@ def handle(store,project,session,raw,redact=lambda x:x,project_skills=()):
     # Match command forms before opening the ledger.
     if not (cmd in RATINGS or cmd in {"rename","resetname","suggest","suggestions","usage"} or len(words)>=2 and cmd in {"agent","agents","skill","skills"} and words[1].casefold()=="perf"):return None
     ledger=Ledger(store);agents=store.agents()
+    project_skills=project_skills() if callable(project_skills) else project_skills
     ids=set(store.skill_ids())|ledger.skill_ids(project)|{"project:"+s for s in project_skills}
     def aid(x):return resolve_agent(agents,x)
     def skill(x):

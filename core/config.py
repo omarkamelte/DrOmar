@@ -97,10 +97,10 @@ class Config:
                 Ledger(self.s)
                 return agent_report(self.s,project)
             if lower=="show performance thresholds": return json.dumps(self.s.setting("performance_thresholds",{"minimum_votes":10,"satisfaction":70,"negative_votes":3,"failures":3}))
-            threshold=re.fullmatch(r"set perf (minimum_votes|satisfaction|negative_votes|failures) ([0-9]+)",lower)
+            threshold=re.fullmatch(r"set perf (minimum_votes|satisfaction|negative_votes|failures|token_spike) ([0-9]+)",lower)
             if threshold:
                 key,value=threshold[1],int(threshold[2])
-                if not 1<=value<=(100 if key=="satisfaction" else 1000): raise ValueError("Threshold out of range")
+                if not (2<=value<=10 if key=="token_spike" else 1<=value<=(100 if key=="satisfaction" else 1000)): raise ValueError("Threshold out of range")
                 with self.s.db() as db:
                     db.execute("BEGIN IMMEDIATE")
                     row=db.execute("SELECT value FROM eo_settings WHERE key='performance_thresholds'").fetchone()
