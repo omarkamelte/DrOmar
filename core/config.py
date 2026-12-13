@@ -108,6 +108,10 @@ class Config:
                     settings[key]=value
                     db.execute("INSERT INTO eo_settings VALUES ('performance_thresholds',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(json.dumps(settings),))
                 return "✅ Performance threshold saved"
+            if lower in {"set ui colors ansi","set ui colors icons"}:
+                mode=lower.split()[-1]
+                with self.s.db() as db:db.execute("INSERT INTO eo_settings VALUES ('ui_colors',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(json.dumps(mode),))
+                return "✅ UI colors: "+mode+" | ANSI support depends on Hermes client"
             if lower=="show evolution runs": return json.dumps(Development(self.s).runs(project),indent=2)
             setting=re.fullmatch(r"set evolution (mode|budget|max-proposals|approval) ([a-z0-9-]+)",lower)
             if setting:

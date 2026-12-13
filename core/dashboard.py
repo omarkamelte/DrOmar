@@ -3,6 +3,7 @@ from textwrap import wrap
 from .routing import route, valid_model
 from .session import VERSION
 from .commands import agent_numbers, model_numbers
+from .ui.icons import ICONS
 
 def cell(value):
     return "".join(c if c.isprintable() else " " for c in str(value))
@@ -73,7 +74,7 @@ class Dashboard:
         agents=list(self.c.agents.values());skills=self.c.skills();scripts=self.c.scripts()
         if not full:
             provider=self.catalog.get("provider") or "not available"
-            lines=["DROMAR | CONFIG | v"+VERSION,
+            lines=[ICONS["config"]+" DROMAR | CONFIG | v"+VERSION,
                    f"{sum(a['enabled'] for a in agents)}/{len(agents)} agents | {len(skills)} skills | {len(scripts)} scripts | {pending} proposals",
                    "Routing: "+provider+" / "+self.catalog.get("source","unknown"),
                    "", self.agents(),
@@ -81,6 +82,7 @@ class Dashboard:
                    "Change: setmodel agnt03 model 05 | change Reader model to terra",
                    "Auto = chooses by task; pinned = fixed; host = Hermes parent.",
                    "Skills = available references, not loaded. AI fallback: ask <request>.",
+                   "📊 agent perf | 📘 skill perf | 💡 suggestions | 🪙 usage all",
                    "Evolution: Evolve-Plan DrOmar | show evolution | Exit: done"]
             if not self.catalog.get("models"): lines.append("Next: done, sign in with /model, then Ask DrOmar.")
             elif self.principal_model!="gpt-6.3-astra" and "gpt-6.3-astra" in self.catalog.get("models",[]): lines.append("Next: done, /model gpt-6.3-astra --reasoning low, then Ask DrOmar.")

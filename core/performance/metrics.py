@@ -32,7 +32,7 @@ def suggestions(store,project,kind=None,target=None):
             rows=db.execute("SELECT id,state,text FROM eo_proposals WHERE project=? ORDER BY id DESC LIMIT 100",(project,)).fetchall()
         return [f"💡 P{r['id']:02d} [{r['state']}] {clean(r['text'],250)}" for r in rows]
 def agent_report(store,project,aid=None):
-    agents=store.agents();lines=["Current project | observed usage since v0.10.0"]
+    agents=store.agents();lines=["Current project | observed usage since v0.10.0; includes approved evolution"]
     with store.db() as db:
         for k,a in agents.items():
             if aid is not None and aid!=k:continue
@@ -41,12 +41,14 @@ def agent_report(store,project,aid=None):
             name=a.get("name",k);original=a.get("original_name",name)
             lines.append(f"👤 {name}"+(f" ({original})" if original!=name else "")+f" | {t['requests']} requests · {t['tasks']} tasks · ✅ {t['completed'] or 0} · ❌ {t['failed'] or 0}")
             lines.append("  "+usage_line(u)+" | "+vote_line(v))
+            task_votes=dict(db.execute("SELECT v.rating,COUNT(*) FROM eo_votes v JOIN eo_task_runs t ON CAST(t.id AS TEXT)=v.target AND t.mission=v.mission JOIN eo_missions m ON m.id=t.mission WHERE m.project=? AND t.agent=? AND v.kind='task' GROUP BY v.rating",(project,k)))
+            if task_votes and not aid:lines.append("  Task votes: "+vote_line(task_votes))
             pending=db.execute("SELECT COUNT(DISTINCT l.proposal) FROM eo_proposal_links l JOIN eo_proposals p ON p.id=l.proposal WHERE l.project=? AND l.kind='agent' AND l.target=? AND p.state='pending'",(project,k)).fetchone()[0]
             if pending:lines.append(f"  💡 {pending} pending suggestions")
             if aid:
                 lines.extend(details(u)[1:])
-                task_votes=dict(db.execute("SELECT v.rating,COUNT(*) FROM eo_votes v JOIN eo_task_runs t ON CAST(t.rowid AS TEXT)=v.target AND t.mission=v.mission JOIN eo_missions m ON m.id=t.mission WHERE m.project=? AND t.agent=? AND v.kind='task' GROUP BY v.rating",(project,k)))
                 lines.append("Task-specific votes: "+vote_line(task_votes))
+                lines.append(f"Agent-rated requests: {sum(v.values())}; task-rated tasks: {sum(task_votes.values())}")
                 lines.append(f"⏱ Mean observed task duration: {t['seconds']:.1f}s" if t['seconds'] is not None else "⏱ Duration not reported")
                 measured=db.execute("SELECT COUNT(*) FROM (SELECT t.mission,t.task FROM eo_task_runs t JOIN eo_missions m ON m.id=t.mission JOIN eo_api_usage u ON u.mission=t.mission AND u.task=t.task WHERE m.project=? AND t.agent=? GROUP BY t.mission,t.task HAVING COUNT(*)=COUNT(u.total_tokens))",(project,k)).fetchone()[0]
                 lines.append(f"Tasks with complete reported call usage: {measured}/{t['tasks']}")
@@ -57,7 +59,7 @@ def agent_report(store,project,aid=None):
                 lines.append("🧩 Observed contributions (not quality scores):")
                 for r in db.execute("SELECT c.kind,COUNT(*) n FROM eo_contributions c JOIN eo_task_runs t ON t.mission=c.mission AND t.task=c.task JOIN eo_missions m ON m.id=c.mission WHERE m.project=? AND t.agent=? GROUP BY c.kind",(project,k)):lines.append(f"  {r['kind']} ×{r['n']}")
                 lines.append("Model history (reported):")
-                for r in db.execute("SELECT u.model,COUNT(*) calls,SUM(u.total_tokens) total FROM eo_api_usage u JOIN eo_task_runs t ON t.mission=u.mission AND t.task=u.task JOIN eo_missions m ON m.id=u.mission WHERE m.project=? AND t.agent=? GROUP BY u.model",(project,k)):lines.append(f"  {clean(r['model'])} | {r['calls']} calls | {token(r['total'])} tokens")
+                for r in db.execute("SELECT u.model,u.effort,COUNT(*) calls,SUM(u.total_tokens) total FROM eo_api_usage u JOIN eo_task_runs t ON t.mission=u.mission AND t.task=u.task JOIN eo_missions m ON m.id=u.mission WHERE m.project=? AND t.agent=? GROUP BY u.model,u.effort",(project,k)):lines.append(f"  {clean(r['model'])} | effort {clean(r['effort'] or 'not reported')} | {r['calls']} calls | {token(r['total'])} tokens")
                 lines.extend(suggestions(store,project,"agent",k) or ["No linked suggestions."])
         if not aid:
             lines.append("Total (includes unattributed tasks): "+usage_line(usage(db,project)))
@@ -72,15 +74,21 @@ def skill_report(store,project,ids,target=None):
             if target:lines.extend(suggestions(store,project,"skill",sid) or ["No linked suggestions."])
     lines.append("Skill token shares are not inferred from agent token usage.")
     return frame("Skill Performance",lines)
-def usage_report(store,project,mid=None):
+def usage_report(store,project,mid=None,show_calls=False):
+    agents=store.agents()
+    def name(k):return agents.get(k,{}).get("name",k)
     with store.db() as db:
         lines=details(usage(db,project,mid=mid))
         for r in db.execute("SELECT t.agent,COUNT(u.request) calls,SUM(u.total_tokens) total FROM eo_task_runs t JOIN eo_missions m ON m.id=t.mission LEFT JOIN eo_api_usage u ON u.mission=t.mission AND u.task=t.task WHERE m.project=? AND (? IS NULL OR m.id=?) GROUP BY t.agent",(project,mid,mid)):
-            lines.append(f"👤 {r['agent']} | {r['calls']} calls | {token(r['total'])} tokens")
+            lines.append(f"👤 {name(r['agent'])} | {r['calls']} calls | {token(r['total'])} tokens")
         if mid is not None:
             lines.append("Task references (good task ID):")
-            for r in db.execute("SELECT rowid,agent,status FROM eo_task_runs WHERE mission=? ORDER BY rowid",(mid,)):lines.append(f"  {r[0]} | {r[1]} | {r[2]}")
+            for r in db.execute("SELECT id,agent,status FROM eo_task_runs WHERE mission=? ORDER BY id",(mid,)):lines.append(f"  {r[0]} | {name(r[1])} | {r[2]}")
             lines.append("Feedback: good #"+str(mid)+" | bad NAME #"+str(mid))
+            if show_calls:
+                for r in db.execute("SELECT t.agent,t.id,u.* FROM eo_api_usage u JOIN eo_task_runs t ON t.mission=u.mission AND t.task=u.task WHERE u.mission=? ORDER BY u.created",(mid,)):
+                    lines.append(f"🪙 Task {r['id']} · {name(r['agent'])} · {clean(r['provider'])}/{clean(r['model'])} · {r['request'][:8]}")
+                    lines.append(f"  Input {token(r['input_tokens'])} | Output {token(r['output_tokens'])} | Cached {token(r['cached_tokens'])} | Reasoning {token(r['reasoning_tokens'])} | Total {token(r['total_tokens'])}")
         if mid is None:
             # Preserve legacy aggregate separately; it cannot be assigned to individual roles.
             legacy=db.execute("SELECT COUNT(*) n,SUM(input_tokens) i,SUM(output_tokens) o FROM eo_metrics WHERE project=?",(project,)).fetchone()
