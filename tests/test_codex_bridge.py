@@ -56,6 +56,29 @@ class CodexBridgeTests(unittest.TestCase):
         self.assertEqual(responses[-2]["error"]["code"], -32602)
         self.assertEqual(responses[-1]["error"]["code"], -32601)
 
+    def test_catalog_reads_real_registry(self):
+        reader, skills, agents, invalid = self.exchange(
+            self.request("tools/call", 1, {"name": "dromar_catalog", "arguments": {"section": "agents", "role": "reader"}}),
+            self.request("tools/call", 2, {"name": "dromar_catalog", "arguments": {"section": "skills", "role": "reader"}}),
+            self.request("tools/call", 3, {"name": "dromar_catalog", "arguments": {"section": "agents"}}),
+            self.request("tools/call", 4, {"name": "dromar_catalog", "arguments": {"section": "agents", "role": "missing"}}))
+        a, s, all_agents = [json.loads(r["result"]["content"][0]["text"]) for r in (reader, skills, agents)]
+        root = SERVER.parents[1]
+        registry = json.loads((root / "registry" / "agents.json").read_text(encoding="utf-8"))
+        bindings = json.loads((root / "registry" / "skill-bindings.json").read_text(encoding="utf-8"))
+        expected = {x["id"] for x in registry if x["enabled"]}
+        self.assertEqual({x["id"] for x in all_agents["items"]}, expected)
+        self.assertEqual(len(a["items"]), 1)
+        self.assertEqual(a["items"][0]["name"], "Reader")
+        self.assertEqual(a["scope"], "bundled-defaults")
+        self.assertEqual(a["items"][0]["reasoning"], "low")
+        self.assertEqual({x["id"] for x in s["items"]},
+                         {x for x in bindings["reader"] if (root / "skills" / x / "SKILL.md").is_file()})
+        self.assertTrue(s["items"])
+        self.assertTrue(all(x["roles"] == ["reader"] for x in s["items"]))
+        self.assertEqual(invalid["error"]["code"], -32602)
+        self.assertNotEqual(a["receipt"], s["receipt"])
+
 
 if __name__ == "__main__":
     unittest.main()
