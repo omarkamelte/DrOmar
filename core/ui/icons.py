@@ -1,0 +1,1 @@
+ICONS={"brand":"🔷","agent":"👤","skill":"📘","script":"🧩","tokens":"🪙","performance":"📊","suggestion":"💡","config":"⚙","vgood":"😄","good":"👍","bad":"👎","vbad":"😡","success":"✅","failure":"❌","warning":"⚠","pending":"⏳"}

@@ -1,0 +1,95 @@
+"""Durable mission/task/request ledger. Metadata only; no prompts or tool results."""
+import hashlib
+import time
+import math
+from ..mission import number
+
+def digest(value):return hashlib.sha256(str(value).encode("utf-8")).hexdigest()
+def duration(value):
+    return float(value) if isinstance(value,(int,float)) and not isinstance(value,bool) and math.isfinite(value) and value>=0 else None
+def metric(usage,*names):return number(usage,*names)
+def breakdown(usage):
+    i=metric(usage,"input_tokens","prompt_tokens");o=metric(usage,"output_tokens","completion_tokens")
+    t=metric(usage,"total_tokens")
+    def nested(*names):
+        for name in names:
+            x=usage.get(name) if isinstance(usage,dict) else getattr(usage,name,None)
+            if x is not None:return x
+        return None
+    c=metric(usage,"cached_tokens","cached_input_tokens","cache_read_input_tokens","cache_read_tokens")
+    r=metric(usage,"reasoning_tokens")
+    if c is None:c=metric(nested("input_tokens_details","prompt_tokens_details"),"cached_tokens")
+    if r is None:r=metric(nested("output_tokens_details","completion_tokens_details"),"reasoning_tokens")
+    return i,o,c,r,t if t is not None else i+o if i is not None and o is not None else None
+
+class Ledger:
+    def __init__(self,store):
+        self.s=store
+        with store.db() as db:
+            db.executescript("""
+            CREATE TABLE IF NOT EXISTS eo_missions (id INTEGER PRIMARY KEY,key TEXT UNIQUE NOT NULL,project TEXT NOT NULL,session TEXT NOT NULL,kind TEXT NOT NULL DEFAULT 'mission',state TEXT NOT NULL,started REAL NOT NULL,finished REAL);
+            CREATE TABLE IF NOT EXISTS eo_task_runs (mission INTEGER NOT NULL,task TEXT NOT NULL,agent TEXT NOT NULL,status TEXT NOT NULL,started REAL,finished REAL,effort TEXT,PRIMARY KEY(mission,task));
+            CREATE TABLE IF NOT EXISTS eo_api_usage (mission INTEGER NOT NULL,task TEXT NOT NULL,request TEXT NOT NULL,provider TEXT,model TEXT,input_tokens INTEGER,output_tokens INTEGER,cached_tokens INTEGER,reasoning_tokens INTEGER,total_tokens INTEGER,duration REAL,created REAL NOT NULL,PRIMARY KEY(mission,task,request));
+            CREATE TABLE IF NOT EXISTS eo_skill_usage (mission INTEGER NOT NULL,task TEXT NOT NULL,skill TEXT NOT NULL,event TEXT NOT NULL,PRIMARY KEY(mission,task,skill,event));
+            CREATE TABLE IF NOT EXISTS eo_contributions (mission INTEGER NOT NULL,task TEXT NOT NULL,kind TEXT NOT NULL,source TEXT NOT NULL,PRIMARY KEY(mission,task,kind,source));
+            CREATE TABLE IF NOT EXISTS eo_votes (mission INTEGER NOT NULL,kind TEXT NOT NULL,target TEXT NOT NULL,rating INTEGER NOT NULL CHECK(rating IN(-2,-1,1,2)),reason TEXT NOT NULL,created REAL NOT NULL,PRIMARY KEY(mission,kind,target));
+            CREATE TABLE IF NOT EXISTS eo_proposal_links (project TEXT NOT NULL,proposal INTEGER NOT NULL,kind TEXT NOT NULL,target TEXT NOT NULL,source TEXT NOT NULL,PRIMARY KEY(project,proposal,kind,target));
+            CREATE INDEX IF NOT EXISTS eo_missions_project ON eo_missions(project,id);
+            CREATE INDEX IF NOT EXISTS eo_tasks_agent ON eo_task_runs(agent,mission);
+            CREATE INDEX IF NOT EXISTS eo_votes_target ON eo_votes(kind,target,mission);
+            """)
+    def begin(self,m):
+        with self.s.db() as db:
+            db.execute("INSERT OR IGNORE INTO eo_missions(key,project,session,state,started) VALUES (?,?,?,'running',?)",(m.observation_id,m.project,digest(m.session),time.time()))
+            mid=db.execute("SELECT id FROM eo_missions WHERE key=?",(m.observation_id,)).fetchone()[0]
+            db.execute("INSERT OR IGNORE INTO eo_task_runs VALUES (?,?,?,'running',?,NULL,?)",(mid,digest(m.session),"principal-engineer",time.time(),m.effort))
+        m.ledger_id=mid
+        return mid
+    def child(self,m,sid):
+        if not getattr(m,"ledger_id",None) or sid not in m.children:return
+        c=m.children[sid]
+        status=c["status"] if c["status"] in {"running","completed","failed","error","timeout","cancelled","interrupted"} else "unknown"
+        with self.s.db() as db:
+            db.execute("""INSERT INTO eo_task_runs VALUES (?,?,?,?,?,?,?) ON CONFLICT(mission,task) DO UPDATE SET status=excluded.status,finished=COALESCE(eo_task_runs.finished,excluded.finished)""",(m.ledger_id,digest(sid),c.get("role") or "unattributed",status,time.time(),None if status=="running" else time.time(),None))
+            if status=="completed":
+                db.execute("INSERT OR IGNORE INTO eo_contributions VALUES (?,?,?,?)",(m.ledger_id,digest(sid),"task-completed","host-receipt"))
+    def api(self,m,sid,rid,provider,model,usage,elapsed=None):
+        if not getattr(m,"ledger_id",None) or not rid:return
+        task=digest(sid)
+        with self.s.db() as db:
+            if not db.execute("SELECT 1 FROM eo_task_runs WHERE mission=? AND task=?",(m.ledger_id,task)).fetchone():return
+            db.execute("INSERT OR IGNORE INTO eo_api_usage VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",(m.ledger_id,task,digest(rid),str(provider)[:60],str(model)[:160],*breakdown(usage),duration(elapsed),time.time()))
+    def skill(self,m,sid,skill,event):
+        if not getattr(m,"ledger_id",None) or not event or not skill:return
+        with self.s.db() as db:
+            db.execute("INSERT OR IGNORE INTO eo_skill_usage VALUES (?,?,?,?)",(m.ledger_id,digest(sid),skill,digest(event)))
+            db.execute("INSERT OR IGNORE INTO eo_contributions VALUES (?,?,?,?)",(m.ledger_id,digest(sid),"skill-loaded",skill))
+    def finish(self,m,status="completed"):
+        if not getattr(m,"ledger_id",None):return
+        for sid in m.children:self.child(m,sid)
+        with self.s.db() as db:
+            db.execute("UPDATE eo_missions SET state=?,finished=? WHERE id=? AND state='running'",(status,time.time(),m.ledger_id))
+            db.execute("UPDATE eo_task_runs SET status=?,finished=? WHERE mission=? AND task=? AND status='running'",(status,time.time(),m.ledger_id,digest(m.session)))
+            if status=="completed":
+                db.execute("INSERT OR IGNORE INTO eo_contributions VALUES (?,?,?,?)",(m.ledger_id,digest(m.session),"response-completed","host-turn"))
+    def latest(self,project,session,mid=None):
+        with self.s.db() as db:
+            if mid is not None:
+                row=db.execute("SELECT * FROM eo_missions WHERE project=? AND id=? AND state!='running' AND kind='mission'",(project,mid)).fetchone()
+            else:
+                row=db.execute("SELECT * FROM eo_missions WHERE project=? AND session=? AND state!='running' AND kind='mission' ORDER BY finished DESC,id DESC LIMIT 1",(project,digest(session))).fetchone()
+            if not row:raise ValueError("No completed recorded mission. Use usage all or specify #mission.")
+            return dict(row)
+    def vote(self,project,session,kind,target,rating,reason="",mid=None):
+        row=self.latest(project,session,mid);mid=row["id"]
+        with self.s.db() as db:
+            if kind=="agent" and not db.execute("SELECT 1 FROM eo_task_runs WHERE mission=? AND agent=?",(mid,target)).fetchone():raise ValueError("Agent did not participate in this mission")
+            if kind=="skill" and not db.execute("SELECT 1 FROM eo_skill_usage WHERE mission=? AND skill=?",(mid,target)).fetchone():raise ValueError("Skill was not recorded as used in this mission")
+            db.execute("INSERT INTO eo_votes VALUES (?,?,?,?,?,?) ON CONFLICT(mission,kind,target) DO UPDATE SET rating=excluded.rating,reason=excluded.reason,created=excluded.created",(mid,kind,target,rating,reason[:1000],time.time()))
+        return mid
+    def suggest(self,project,kind,target,text):
+        pid,new=self.s.propose_with_status(project,"user",f"[{kind}:{target}] "+text)
+        with self.s.db() as db:db.execute("INSERT OR IGNORE INTO eo_proposal_links VALUES (?,?,?,?,?)",(project,pid,kind,target,"user"))
+        return pid,new
+    def skill_ids(self,project):
+        with self.s.db() as db:return {r[0] for r in db.execute("SELECT DISTINCT skill FROM eo_skill_usage u JOIN eo_missions m ON m.id=u.mission WHERE m.project=?",(project,))}
