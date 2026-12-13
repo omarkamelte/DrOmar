@@ -22,7 +22,8 @@ def analyze(store,project):
             if r["kind"]=="agent" and r["n"]>=minimum and 100*r["positive"]/r["n"]<rate:
                 add("agent",r["target"],"satisfaction","Investigate low direct user satisfaction; compare task fit, skills and model routing. No automatic tuning.")
         for r in db.execute("SELECT t.agent,COUNT(*) n FROM eo_task_runs t JOIN eo_missions m ON m.id=t.mission WHERE m.project=? AND t.status IN ('failed','error','timeout') AND t.agent!='unattributed' GROUP BY t.agent HAVING COUNT(*)>=?",(project,failures)).fetchall():
-            add("agent",r["agent"],"failures","Investigate repeated observed task failures. Determine cause before changing routing or skills.")
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE name='eo_opportunity_links'").fetchone() or not db.execute("SELECT 1 FROM eo_opportunity_links WHERE project=? AND kind='agent-failure' AND subject=?",(project,r["agent"])).fetchone():
+                add("agent",r["agent"],"failures","Investigate repeated observed task failures. Determine cause before changing routing or skills.")
         # Attach already-existing passive observer proposals to stable targets.
         for r in db.execute("SELECT kind,subject,proposal FROM eo_opportunity_links WHERE project=? AND kind IN ('agent-failure','extra-skill')",(project,)).fetchall() if db.execute("SELECT 1 FROM sqlite_master WHERE name='eo_opportunity_links'").fetchone() else []:
             db.execute("INSERT OR IGNORE INTO eo_proposal_links VALUES (?,?,?,?,?)",(project,r["proposal"],"agent" if r["kind"]=="agent-failure" else "skill",r["subject"],"observer"))

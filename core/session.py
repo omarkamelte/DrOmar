@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .commands import legacy_command
 
-VERSION = "0.9.0"
+VERSION = "0.10.0"
 GUIDANCE = (
     "DrOmar is active for this session. Act as DrOmar, the Principal Engineer. Identify yourself as DrOmar, not Omar or EngOmar. "
     "Choose the simplest sufficient approach; reuse existing tools and skills. "

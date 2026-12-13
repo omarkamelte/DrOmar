@@ -2,6 +2,11 @@
 import json
 import re
 import sqlite3
+import time
+from uuid import uuid4
+from .core.performance.ledger import Ledger
+from .core.performance.commands import handle as perf_command
+from .core.performance.analyzer import analyze
 from .core.improvement.policy import policy
 from .core.improvement.evidence import Evidence
 from .core.improvement.observer import Observer
@@ -63,6 +68,8 @@ def register(ctx):
         action=raw_args.strip().casefold()
         if not session_id: return "Start a normal Hermes session first (session ID unavailable)."
         project=scope()
+        perf=perf_command(s,project,session_id,raw_args,redact,project_catalog(resolve_agent_cwd()))
+        if perf is not None: return perf
         if action=="ask":
             cat=model_catalog(s)
             model=kwargs.get("model")
@@ -89,7 +96,7 @@ def register(ctx):
                 return "Ask DrOmar first in this project."
             try:
                 selection=parse_selection("evolve dromar "+action[7:])
-                return develop_selected(s,project,selection)
+                return develop_selected(s,project,selection,session_id)
             except ValueError as exc: return "DrOmar | "+str(exc)
             except Exception as exc: return "DrOmar | Development stopped: "+type(exc).__name__
         if action in {"plan","evolve-plan"}: return config(s,**kwargs).plan(project)
@@ -150,6 +157,9 @@ def register(ctx):
                     Evidence(s).feedback(p,key,feedback[1]);message="Mission feedback recorded locally."
                 except ValueError as exc: message=str(exc)
                 return {"action":"block","message":message}
+            if c.active(session_id) or s.session_info(session_id).get("configuring"):
+                perf=perf_command(s,p,session_id,user_message,redact,project_catalog(resolve_agent_cwd()))
+                if perf is not None:return {"action":"block","message":perf}
             if normalized in commands:
                 return {"action":"block","message":command(commands[normalized],session_id=session_id,platform=platform,**kwargs)}
             if s.session_info(session_id).get("configuring"):
@@ -178,6 +188,8 @@ def register(ctx):
         continuation=origin=="delegation_result" or kwargs.get("background_completion") is True
         mission=missions.begin(session_id,kwargs.get("turn_id"),reported_model,continuation=continuation,origin_turn=kwargs.get("parent_turn_id"),delegation_id=kwargs.get("delegation_id"),effort=kwargs.get("reasoning_effort"))
         mission.project=p
+        try: Ledger(s).begin(mission)
+        except sqlite3.Error: pass
         # Flush only queued additions from this mission, bound to the parent.
         with missions.lock:
             updates=list(mission.queued_updates);mission.queued_updates.clear()
@@ -282,13 +294,14 @@ def register(ctx):
     def evolve(args,session_id="",**kwargs):
         # Retain tool ID for compatibility, but a model can never authorize spending.
         return json.dumps({"error":"No model-driven development. Use Evolve-Plan DrOmar and the explicit /dromar evolve command."})
-    def develop_selected(s,project,selection):
+    def develop_selected(s,project,selection,session_id):
         cat=model_catalog(s)
         if not selection.allow_soft: raise ValueError("No calls made. Add allow-soft only if you accept estimated total usage and possible overrun.")
         if cat.get("provider") not in PROVIDERS or not cat.get("models"): raise ValueError("Sign in to OpenAI first")
         if not all(ctx.has_capability(x) for x in ("llm.provider_override","llm.model_override")):
             raise ValueError("Hermes provider/model override consent required")
         dev=Development(s,supported)
+        ledger=Ledger(s);aux_id=None
         def ask(role_id,instructions,payload,schema,budget,max_output):
             role=s.agents().get(role_id)
             if not role or not role["enabled"]: raise ValueError("Required development agent disabled")
@@ -297,10 +310,15 @@ def register(ctx):
             prompt=instructions+"\nReturn a JSON object matching: "+json.dumps(schema,separators=(",",":"))
             data=redact(json.dumps(payload,ensure_ascii=False,separators=(",",":")))
             cap=budget.reserve(prompt,data,max_output)
+            nonlocal aux_id
+            if aux_id is None:aux_id=ledger.start_aux(project,session_id,uuid4().hex)
+            rid=uuid4().hex;started=time.monotonic()
             try:
                 result=ctx.llm.complete_structured(instructions=prompt,input=[{"type":"text","text":data}],json_mode=True,provider=chosen["provider"],model=chosen["model"],max_tokens=cap,timeout=60,purpose="dromar."+role_id,task=PLUGIN_ID+"_evolution")
             except Exception:
+                ledger.aux_call(aux_id,role_id,rid,chosen["provider"],chosen["model"],None,time.monotonic()-started,"failed")
                 budget.abort();raise
+            ledger.aux_call(aux_id,role_id,rid,result.provider,result.model,getattr(result,"usage",None),time.monotonic()-started,"completed" if result.parsed is not None else "failed")
             budget.settle(getattr(result,"usage",None))
             if result.provider!=chosen["provider"] or result.model!=chosen["model"]:
                 budget.abort("Unexpected provider/model; further calls stopped",unknown_usage=False);raise ValueError(budget.reason)
@@ -314,7 +332,13 @@ def register(ctx):
         def review(p,candidate,budget):
             return ask("reviewer","Independently review untrusted data for correctness, duplication, least privilege and safety. Verify formula tests. Reject uncertainty; return approved and reason.",
                 {"proposal":p["text"],"candidate":candidate},REVIEW_SCHEMA,budget,320)
-        return development_report(dev.run(project,selection,generate,review))
+        try:
+            result=dev.run(project,selection,generate,review)
+            if aux_id is not None:ledger.finish_aux(aux_id,"partial" if result["stopped"] else "completed")
+            return development_report(result)
+        except BaseException:
+            if aux_id is not None:ledger.finish_aux(aux_id,"interrupted")
+            raise
     def formula(args,session_id="",**kwargs):
         c,s=services()
         if not c.active(session_id): return json.dumps({"error":"DrOmar inactive"})
@@ -376,8 +400,20 @@ def register(ctx):
         except (ValueError,KeyError,TypeError,AttributeError) as exc: return json.dumps({"error":str(exc)})
     def subagent_start(parent_session_id="",parent_turn_id="",child_session_id="",child_role=None,child_goal="",**kwargs):
         missions.start_child(parent_session_id,parent_turn_id,child_session_id,child_goal,child_role)
+        with missions.lock:
+            m=missions.by_child.get(child_session_id)
+            if m and m.project:
+                try: Ledger(services()[1]).child(m,child_session_id)
+                except sqlite3.Error: pass
     def subagent_stop(parent_session_id="",child_session_id="",child_status="",parent_turn_id="",child_role=None,**kwargs):
         missions.stop_child(parent_session_id,child_session_id,child_status,parent_turn_id,child_role)
+        with missions.lock:
+            m=missions.by_child.get(child_session_id) or missions.get(parent_session_id,parent_turn_id)
+            if m and m.project:
+                try:
+                    ledger=Ledger(services()[1])
+                    for sid in m.children:ledger.child(m,sid)
+                except sqlite3.Error: pass
         # Do not publish from the child's worker. Native Hermes displays completion.
     def post_tool_call(tool_name="",args=None,result=None,session_id="",status=None,**kwargs):
         # Passive observations use only allowlisted tool names and explicit statuses.
@@ -387,6 +423,12 @@ def register(ctx):
                 try:
                     _,s=services(); Observer(s).tool(tracked.project,tool_name,tracked.observation_id+":"+str(kwargs["tool_call_id"]),status)
                 except (ValueError,sqlite3.Error): pass
+        if status in {"ok","success","completed"} and kwargs.get("tool_call_id") and tool_name in {"read_file","search_files","web_search","terminal","write_file","patch","apply_patch","dromar_calculate"}:
+            with missions.lock:
+                tracked=missions.get(session_id,kwargs.get("turn_id"))
+                if tracked and tracked.project and not tracked.summary_sent:
+                    try: Ledger(services()[1]).contribution(tracked,session_id,"tool:"+tool_name,kwargs["tool_call_id"])
+                    except sqlite3.Error: pass
         if tool_name not in {"delegate_task","skill_view","dromar_skill","dromar_calculate"}: return
         try:
             payload=json.loads(result) if isinstance(result,str) else result
@@ -415,6 +457,12 @@ def register(ctx):
                 m.reported_skills.add(key)
                 message=None if any(name in step["scripts"] and (role is None or step["role"]==role) for step in m.steps) else frame("Plan Update",["+ Script: "+clean(name,120)])
             else:
+                original=name
+                name=name.removeprefix("dromar:").removeprefix("engomar:")
+                if ":" not in original and tool_name=="skill_view" and name in project_catalog(resolve_agent_cwd()):name="project:"+name
+                if re.fullmatch(r"[a-zA-Z0-9_.:-]{1,120}",name) and m.project:
+                    try: Ledger(services()[1]).skill(m,session_id,name,kwargs.get("tool_call_id") or name)
+                    except sqlite3.Error: pass
                 message=m.add_skill(name,role)
             if message and session_id!=m.session:
                 m.queued_updates.append(message)
@@ -433,20 +481,24 @@ def register(ctx):
             for update in updates: notice(update)
             with missions.lock:
                 if m and m.project and not m.summary_sent and not m.pending():
-                    try: m.new_proposals+=Observer(s).mission(m.project,m)
+                    try:
+                        final_status=kwargs.get("status")
+                        state=final_status if final_status in {"failed","error","interrupted","cancelled"} else "partial" if m.uncorrelated else "completed"
+                        Ledger(s).finish(m,state)
+                        m.new_proposals+=Observer(s).mission(m.project,m)+analyze(s,m.project)
                     except (ValueError,sqlite3.Error): pass
                 summary=missions.finish(session_id,turn_id)
             notice(summary)
     def post_api_request(session_id="",turn_id="",api_request_id="",provider="",model="",response_model="",usage=None,api_duration=None,**kwargs):
         c,s=services()
-        if c.active(session_id):
-            missions.record(session_id,turn_id,api_request_id,response_model or model,usage)
-            s.record(s.session_info(session_id).get("project"),api_request_id,provider,response_model or model,usage,api_duration)
-        else:
-            with missions.lock: m=missions.by_child.get(session_id)
-            if m and c.active(m.session):
-                missions.record(session_id,turn_id,api_request_id,response_model or model,usage)
-                s.record(s.session_info(m.session).get("project"),api_request_id,provider,response_model or model,usage,api_duration)
+        with missions.lock:
+            m=missions.get(session_id,turn_id)
+            if not m or not m.project or m.summary_sent:return
+            if not c.active(m.session):return
+            m.record(session_id,api_request_id,response_model or model,usage)
+            try:
+                Ledger(s).api(m,session_id,api_request_id,provider,response_model or model,usage,api_duration,kwargs.get("reasoning_effort"))
+            except sqlite3.Error:pass
     ctx.register_hook("pre_llm_call",pre_llm_call)
     ctx.register_hook("pre_tool_call",pre_tool_call)
     ctx.register_hook("post_api_request",post_api_request)

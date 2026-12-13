@@ -25,7 +25,7 @@ class MigrationTests(unittest.TestCase):
             def data_dir(name): return home/"plugin-data"/name
             with self.assertRaises(RuntimeError): state_path(data_dir)
             dest=migrate(home)
-            self.assertEqual(state_path(data_dir),dest)
+            self.assertTrue(state_path(data_dir).samefile(dest))
             new=UserStore(dest)
             self.assertEqual(new.agents()["reader"]["model"],"gpt-6.2-sol")
             self.assertEqual(new.proposals("project"),s.proposals("project"))

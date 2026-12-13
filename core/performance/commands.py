@@ -33,6 +33,9 @@ def handle(store,project,session,raw,redact=lambda x:x,project_skills=()):
                 if tail[0].casefold()=="skill":
                     if len(tail)<2:raise ValueError("Use bad skill NAME")
                     kind,target="skill",skill(tail[1]);tail=tail[2:]
+                elif tail[0].casefold()=="task":
+                    if len(tail)<2 or not tail[1].isdigit():raise ValueError("Use good task 123")
+                    kind,target="task",str(int(tail[1]));tail=tail[2:]
                 elif tail[0].casefold()=="mission":tail=tail[1:]
                 else:kind,target="agent",aid(tail[0]);tail=tail[1:]
             mid=ledger.vote(project,session,kind,target,RATINGS[cmd],redact(" ".join(tail)),mid)

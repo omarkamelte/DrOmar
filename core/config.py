@@ -15,6 +15,8 @@ HELP = """Quick commands (case insensitive):
 setmodel agnt03 model 05 | change Reader model to terra
 setthink Reader low | disable Researcher | enable Researcher
 models | agents | skills | scripts | done
+agent perf [NAME] | skill perf [NAME] | usage all | suggestions [NAME]
+rename Reader Ali | resetname Ali | good/bad/vgood/vbad [NAME]
 ask <natural-language configuration request> (AI fallback)
 Other commands:
 confirm models openai-codex MODEL_ID MODEL_ID
@@ -64,13 +66,8 @@ class Config:
     def plan(self,project):
         return evolution_plan(self.s,project)
     def agent_id(self,value):
-        agents=self.s.agents()
-        if value in agents: return value
-        if value in agent_numbers(agents): return agent_numbers(agents)[value]
-        if value in {"omar","engomar","dromar"}: return "principal-engineer"
-        matches=[k for k,v in agents.items() if v.get("name",k).casefold()==value.casefold()]
-        if len(matches)==1: return matches[0]
-        raise ValueError("Unknown or ambiguous agent name")
+        from .performance.aliases import resolve_agent
+        return resolve_agent(self.s.agents(),value)
     def handle(self, project, raw):
         text=raw.strip()
         lower=legacy_command(normalize(text))
@@ -85,12 +82,32 @@ class Config:
             if lower=="show skills": return self.skills()
             if lower in {"show proposals","evolve-plan dromar"}: return self.plan(project)
             if lower=="show all": return self.dashboard().overview(len(self.s.proposals(project,"pending")),HELP,full=True)
-            if lower=="show metrics": return repr(self.s.metrics(project))
+            if lower=="show metrics":
+                from .performance.ledger import Ledger
+                from .performance.metrics import usage_report
+                Ledger(self.s)
+                return usage_report(self.s,project)
             if lower=="show evolution":
                 p=policy(self.s)
                 return f"Mode: {p.mode} | Budget ceiling: {p.budget} (soft) | Max proposals: {p.max_proposals} | Publication approval: required"
             if lower=="show evidence": return evidence_view(self.s,project)
-            if lower=="show performance": return performance_view(self.s,project)
+            if lower=="show performance":
+                from .performance.ledger import Ledger
+                from .performance.metrics import agent_report
+                Ledger(self.s)
+                return agent_report(self.s,project)
+            if lower=="show performance thresholds": return json.dumps(self.s.setting("performance_thresholds",{"minimum_votes":10,"satisfaction":70,"negative_votes":3,"failures":3}))
+            threshold=re.fullmatch(r"set perf (minimum_votes|satisfaction|negative_votes|failures) ([0-9]+)",lower)
+            if threshold:
+                key,value=threshold[1],int(threshold[2])
+                if not 1<=value<=(100 if key=="satisfaction" else 1000): raise ValueError("Threshold out of range")
+                with self.s.db() as db:
+                    db.execute("BEGIN IMMEDIATE")
+                    row=db.execute("SELECT value FROM eo_settings WHERE key='performance_thresholds'").fetchone()
+                    settings=json.loads(row[0]) if row else {}
+                    settings[key]=value
+                    db.execute("INSERT INTO eo_settings VALUES ('performance_thresholds',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(json.dumps(settings),))
+                return "✅ Performance threshold saved"
             if lower=="show evolution runs": return json.dumps(Development(self.s).runs(project),indent=2)
             setting=re.fullmatch(r"set evolution (mode|budget|max-proposals|approval) ([a-z0-9-]+)",lower)
             if setting:

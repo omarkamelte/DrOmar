@@ -23,6 +23,7 @@ class UserStore:
             db.executescript("""
             CREATE TABLE IF NOT EXISTS eo_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS eo_overrides (id TEXT PRIMARY KEY, value TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS eo_agent_aliases (agent TEXT PRIMARY KEY,name TEXT NOT NULL,folded TEXT UNIQUE NOT NULL);
             CREATE TABLE IF NOT EXISTS eo_tuning (id TEXT PRIMARY KEY, value TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS eo_agents (id TEXT PRIMARY KEY, value TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS eo_skills (id TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -74,12 +75,17 @@ class UserStore:
         for aid, override in self.overrides().items():
             if aid in result:
                 result[aid] = {**result[aid],**override}
+        with self.db() as db:
+            aliases={r[0]:r[1] for r in db.execute("SELECT agent,name FROM eo_agent_aliases")}
+        for aid,a in result.items():
+            a["original_name"]=a.get("name",aid)
+            if aid in aliases: a["name"]=aliases[aid]
         return result
     def update_agent(self, aid, available_models=None, **changes):
         if aid not in self.agents():
             raise ValueError("Unknown agent: "+aid)
         if aid=="principal-engineer" and changes.get("enabled") is False:
-            raise ValueError("Use Close EngOmar to deactivate the principal.")
+            raise ValueError("Use Close DrOmar to deactivate the principal.")
         if "model" in changes and changes["model"]!="auto" and changes["model"] not in (available_models if available_models is not None else self.catalog().get("models",[])):
             raise ValueError("Model not confirmed. Use 'confirm models' first.")
         if "reasoning" in changes and changes["reasoning"] not in EFFORTS:
@@ -99,7 +105,7 @@ class UserStore:
             return {r[0] for r in db.execute("SELECT id FROM eo_disabled_skills")}
     def set_skill(self, sid, enabled):
         if sid not in self.skill_ids():
-            raise ValueError("Unknown EngOmar skill.")
+            raise ValueError("Unknown DrOmar skill.")
         with self.db() as db:
             if enabled:
                 db.execute("DELETE FROM eo_disabled_skills WHERE id=?",(sid,))

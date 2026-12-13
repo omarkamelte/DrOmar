@@ -45,9 +45,12 @@ def agent_report(store,project,aid=None):
             if pending:lines.append(f"  💡 {pending} pending suggestions")
             if aid:
                 lines.extend(details(u)[1:])
+                task_votes=dict(db.execute("SELECT v.rating,COUNT(*) FROM eo_votes v JOIN eo_task_runs t ON CAST(t.rowid AS TEXT)=v.target AND t.mission=v.mission JOIN eo_missions m ON m.id=t.mission WHERE m.project=? AND t.agent=? AND v.kind='task' GROUP BY v.rating",(project,k)))
+                lines.append("Task-specific votes: "+vote_line(task_votes))
                 lines.append(f"⏱ Mean observed task duration: {t['seconds']:.1f}s" if t['seconds'] is not None else "⏱ Duration not reported")
                 measured=db.execute("SELECT COUNT(*) FROM (SELECT t.mission,t.task FROM eo_task_runs t JOIN eo_missions m ON m.id=t.mission JOIN eo_api_usage u ON u.mission=t.mission AND u.task=t.task WHERE m.project=? AND t.agent=? GROUP BY t.mission,t.task HAVING COUNT(*)=COUNT(u.total_tokens))",(project,k)).fetchone()[0]
                 lines.append(f"Tasks with complete reported call usage: {measured}/{t['tasks']}")
+                if measured==t["tasks"] and measured and u["total"] is not None:lines.append(f"Mean tokens/task: {u['total']/measured:,.0f}")
                 lines.append("📘 Skills actually loaded:")
                 for r in db.execute("SELECT s.skill,COUNT(*) loads FROM eo_skill_usage s JOIN eo_task_runs t ON t.mission=s.mission AND t.task=s.task JOIN eo_missions m ON m.id=s.mission WHERE m.project=? AND t.agent=? GROUP BY s.skill ORDER BY loads DESC",(project,k)):
                     lines.append(f"  {r['skill']} | {r['loads']} loads | "+vote_line(votes(db,project,"skill",r["skill"])))
@@ -74,6 +77,10 @@ def usage_report(store,project,mid=None):
         lines=details(usage(db,project,mid=mid))
         for r in db.execute("SELECT t.agent,COUNT(u.request) calls,SUM(u.total_tokens) total FROM eo_task_runs t JOIN eo_missions m ON m.id=t.mission LEFT JOIN eo_api_usage u ON u.mission=t.mission AND u.task=t.task WHERE m.project=? AND (? IS NULL OR m.id=?) GROUP BY t.agent",(project,mid,mid)):
             lines.append(f"👤 {r['agent']} | {r['calls']} calls | {token(r['total'])} tokens")
+        if mid is not None:
+            lines.append("Task references (good task ID):")
+            for r in db.execute("SELECT rowid,agent,status FROM eo_task_runs WHERE mission=? ORDER BY rowid",(mid,)):lines.append(f"  {r[0]} | {r[1]} | {r[2]}")
+            lines.append("Feedback: good #"+str(mid)+" | bad NAME #"+str(mid))
         if mid is None:
             # Preserve legacy aggregate separately; it cannot be assigned to individual roles.
             legacy=db.execute("SELECT COUNT(*) n,SUM(input_tokens) i,SUM(output_tokens) o FROM eo_metrics WHERE project=?",(project,)).fetchone()

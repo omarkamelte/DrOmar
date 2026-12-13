@@ -29,7 +29,7 @@ class Ledger:
             db.executescript("""
             CREATE TABLE IF NOT EXISTS eo_missions (id INTEGER PRIMARY KEY,key TEXT UNIQUE NOT NULL,project TEXT NOT NULL,session TEXT NOT NULL,kind TEXT NOT NULL DEFAULT 'mission',state TEXT NOT NULL,started REAL NOT NULL,finished REAL);
             CREATE TABLE IF NOT EXISTS eo_task_runs (mission INTEGER NOT NULL,task TEXT NOT NULL,agent TEXT NOT NULL,status TEXT NOT NULL,started REAL,finished REAL,effort TEXT,PRIMARY KEY(mission,task));
-            CREATE TABLE IF NOT EXISTS eo_api_usage (mission INTEGER NOT NULL,task TEXT NOT NULL,request TEXT NOT NULL,provider TEXT,model TEXT,input_tokens INTEGER,output_tokens INTEGER,cached_tokens INTEGER,reasoning_tokens INTEGER,total_tokens INTEGER,duration REAL,created REAL NOT NULL,PRIMARY KEY(mission,task,request));
+            CREATE TABLE IF NOT EXISTS eo_api_usage (mission INTEGER NOT NULL,task TEXT NOT NULL,request TEXT NOT NULL,provider TEXT,model TEXT,input_tokens INTEGER,output_tokens INTEGER,cached_tokens INTEGER,reasoning_tokens INTEGER,total_tokens INTEGER,duration REAL,created REAL NOT NULL,effort TEXT,PRIMARY KEY(mission,task,request));
             CREATE TABLE IF NOT EXISTS eo_skill_usage (mission INTEGER NOT NULL,task TEXT NOT NULL,skill TEXT NOT NULL,event TEXT NOT NULL,PRIMARY KEY(mission,task,skill,event));
             CREATE TABLE IF NOT EXISTS eo_contributions (mission INTEGER NOT NULL,task TEXT NOT NULL,kind TEXT NOT NULL,source TEXT NOT NULL,PRIMARY KEY(mission,task,kind,source));
             CREATE TABLE IF NOT EXISTS eo_votes (mission INTEGER NOT NULL,kind TEXT NOT NULL,target TEXT NOT NULL,rating INTEGER NOT NULL CHECK(rating IN(-2,-1,1,2)),reason TEXT NOT NULL,created REAL NOT NULL,PRIMARY KEY(mission,kind,target));
@@ -53,17 +53,31 @@ class Ledger:
             db.execute("""INSERT INTO eo_task_runs VALUES (?,?,?,?,?,?,?) ON CONFLICT(mission,task) DO UPDATE SET status=excluded.status,finished=COALESCE(eo_task_runs.finished,excluded.finished)""",(m.ledger_id,digest(sid),c.get("role") or "unattributed",status,time.time(),None if status=="running" else time.time(),None))
             if status=="completed":
                 db.execute("INSERT OR IGNORE INTO eo_contributions VALUES (?,?,?,?)",(m.ledger_id,digest(sid),"task-completed","host-receipt"))
-    def api(self,m,sid,rid,provider,model,usage,elapsed=None):
+    def api(self,m,sid,rid,provider,model,usage,elapsed=None,effort=None):
         if not getattr(m,"ledger_id",None) or not rid:return
         task=digest(sid)
         with self.s.db() as db:
             if not db.execute("SELECT 1 FROM eo_task_runs WHERE mission=? AND task=?",(m.ledger_id,task)).fetchone():return
-            db.execute("INSERT OR IGNORE INTO eo_api_usage VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",(m.ledger_id,task,digest(rid),str(provider)[:60],str(model)[:160],*breakdown(usage),duration(elapsed),time.time()))
+            db.execute("INSERT OR IGNORE INTO eo_api_usage VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",(m.ledger_id,task,digest(rid),str(provider)[:60],str(model)[:160],*breakdown(usage),duration(elapsed),time.time(),str(effort)[:30] if effort else None))
     def skill(self,m,sid,skill,event):
         if not getattr(m,"ledger_id",None) or not event or not skill:return
         with self.s.db() as db:
             db.execute("INSERT OR IGNORE INTO eo_skill_usage VALUES (?,?,?,?)",(m.ledger_id,digest(sid),skill,digest(event)))
             db.execute("INSERT OR IGNORE INTO eo_contributions VALUES (?,?,?,?)",(m.ledger_id,digest(sid),"skill-loaded",skill))
+    def contribution(self,m,sid,kind,event):
+        if not getattr(m,"ledger_id",None) or not event:return
+        with self.s.db() as db:db.execute("INSERT OR IGNORE INTO eo_contributions VALUES (?,?,?,?)",(m.ledger_id,digest(sid),kind,digest(event)))
+    def start_aux(self,project,session,key):
+        with self.s.db() as db:
+            return db.execute("INSERT INTO eo_missions(key,project,session,kind,state,started) VALUES (?,?,?,'evolution','running',?)",(key,project,digest(session),time.time())).lastrowid
+    def aux_call(self,mid,role,rid,provider,model,usage,elapsed,status):
+        with self.s.db() as db:
+            task=digest(rid);now=time.time();d=duration(elapsed)
+            db.execute("INSERT OR IGNORE INTO eo_task_runs VALUES (?,?,?,?,?,?,NULL)",(mid,task,role,status,now-(d or 0),now))
+            db.execute("INSERT OR IGNORE INTO eo_api_usage VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",(mid,task,digest(rid),provider,model,*breakdown(usage),d,now,None))
+            if status=="completed":db.execute("INSERT OR IGNORE INTO eo_contributions VALUES (?,?,?,?)",(mid,task,"evolution-call-completed","host-receipt"))
+    def finish_aux(self,mid,state):
+        with self.s.db() as db:db.execute("UPDATE eo_missions SET state=?,finished=? WHERE id=?",(state,time.time(),mid))
     def finish(self,m,status="completed"):
         if not getattr(m,"ledger_id",None):return
         for sid in m.children:self.child(m,sid)
@@ -81,6 +95,11 @@ class Ledger:
             if not row:raise ValueError("No completed recorded mission. Use usage all or specify #mission.")
             return dict(row)
     def vote(self,project,session,kind,target,rating,reason="",mid=None):
+        if kind=="task":
+            with self.s.db() as db:
+                task=db.execute("SELECT t.mission FROM eo_task_runs t JOIN eo_missions m ON m.id=t.mission WHERE m.project=? AND t.rowid=? AND m.state!='running' AND m.kind='mission'",(project,int(target))).fetchone()
+                if not task or mid is not None and mid!=task[0]:raise ValueError("Unknown completed task in this project")
+                mid=task[0]
         row=self.latest(project,session,mid);mid=row["id"]
         with self.s.db() as db:
             if kind=="agent" and not db.execute("SELECT 1 FROM eo_task_runs WHERE mission=? AND agent=?",(mid,target)).fetchone():raise ValueError("Agent did not participate in this mission")
