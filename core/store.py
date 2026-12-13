@@ -23,6 +23,7 @@ class UserStore:
             db.executescript("""
             CREATE TABLE IF NOT EXISTS eo_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS eo_overrides (id TEXT PRIMARY KEY, value TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS eo_tuning (id TEXT PRIMARY KEY, value TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS eo_agents (id TEXT PRIMARY KEY, value TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS eo_skills (id TEXT PRIMARY KEY, value TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS eo_disabled_skills (id TEXT PRIMARY KEY);
@@ -65,6 +66,9 @@ class UserStore:
         result = {r["id"]:r for r in roles()}
         with self.db() as db:
             result.update({r[0]:json.loads(r[1]) for r in db.execute("SELECT id,value FROM eo_agents") if r[0] not in result})
+        with self.db() as db:
+            for row in db.execute("SELECT id,value FROM eo_tuning"):
+                if row[0] in result: result[row[0]]={**result[row[0]],**json.loads(row[1])}
         for aid, override in self.overrides().items():
             if aid in result:
                 result[aid] = {**result[aid],**override}
@@ -145,7 +149,7 @@ class UserStore:
                     return v
             return None
         with self.db() as db:
-            db.execute("INSERT OR IGNORE INTO eo_metrics VALUES (?,?,?,?,?,?,?,?)",(request_id,project,str(model)[:160],str(provider)[:60],metric("input_tokens","prompt_tokens"),metric("output_tokens","completion_tokens"),metric("cached_tokens","cached_input_tokens","cache_read_input_tokens"),duration if isinstance(duration,(int,float)) else None))
+            db.execute("INSERT OR IGNORE INTO eo_metrics VALUES (?,?,?,?,?,?,?,?)",(request_id,project,str(model)[:160],str(provider)[:60],metric("input_tokens","prompt_tokens"),metric("output_tokens","completion_tokens"),metric("cached_tokens","cached_input_tokens","cache_read_input_tokens","cache_read_tokens"),duration if isinstance(duration,(int,float)) else None))
     def metrics(self, project):
         with self.db() as db:
             return [dict(r) for r in db.execute("SELECT provider,model,COUNT(*) AS calls,SUM(input_tokens) AS input,SUM(output_tokens) AS output,SUM(cached_tokens) AS cached FROM eo_metrics WHERE project=? GROUP BY provider,model",(project,))]

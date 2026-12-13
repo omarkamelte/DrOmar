@@ -2,7 +2,9 @@
 
 **Ask. Execute. Evolve.** A local-first multi-agent engineering framework, Hermes first. OpenAI only in v1. All initial agent reasoning defaults to low; avoid extra inference where deterministic tools suffice.
 
-## Sprint 3 preview (v0.3.0)
+## Sprint 4 preview (v0.4.0)
+
+[Local evolution, reusable formulas, validation and rollback](docs/sprint-04.md).
 
 [Config, local overrides, proposals and metrics](docs/sprint-03.md).
 
@@ -52,6 +54,6 @@ See [sprint gates](docs/sprints.md). Future versions: Codex then Claude Code ada
 python -m unittest discover -s tests -v
 hermes plugins doctor engomar
 ```
-Live smoke test: Ask, normal prompt, Close, normal prompt, open a fresh session, check inactive. Test update and resume separately. This is a preview, not a certified production release: the authoring environment did not contain a live Hermes instance. Sprint 2 adds native specialist routing when its backend and confirmed model catalog are explicitly configured. Config now works via explicit text commands; Evolve remains unsupported until Sprint 4. No claims about token savings until measured.
+Live smoke test: Ask, normal prompt, Close, normal prompt, open a fresh session, check inactive. Test update and resume separately. This is a preview, not a certified production release: the authoring environment did not contain a live Hermes instance. Sprint 2 adds native specialist routing when its backend and confirmed model catalog are explicitly configured. Config works via explicit text commands. Evolve now implements a bounded, user-authorized local capability lane with independent model review and deterministic checks. Arbitrary executable scripts and external installs are deferred. No claims about token savings until measured.
 
 Reference: https://hermesagent.com/docs/developer-guide/plugins ; https://hermesagent.com/docs/user-guide/features/hooks ; https://hermesagent.com/docs/user-guide/features/plugins .

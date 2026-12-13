@@ -1,10 +1,17 @@
 name: engomar
-version: 0.3.0
-description: "EngOmar: local-first role routing, configuration and capability proposals for Hermes."
+version: 0.4.0
+description: "EngOmar: governed local capability evolution, OpenAI role routing and Hermes integration."
 author: EngOmar
+capabilities:
+  - llm.provider_override
+  - llm.model_override
 hooks:
   - pre_llm_call
   - pre_tool_call
   - post_api_request
+  - post_llm_call
 tools:
   - engomar_propose
+  - engomar_evolve
+  - engomar_calculate
+  - engomar_skill

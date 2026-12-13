@@ -1,6 +1,7 @@
 """Deterministic text commands: only explicit user input changes local configuration."""
 import re
 from .routing import EFFORTS
+from .evolution import Evolution
 
 HELP = """Config commands (case insensitive):
 confirm models openai-codex MODEL_ID MODEL_ID
@@ -10,7 +11,8 @@ disable agent frontend / enable agent frontend
 disable skill validation / enable skill validation
 show agents / show models / show skills / show skill validation
 propose add a SQL Server specialist
-show proposals / show metrics
+show proposals / show metrics / show scripts
+rollback evolution REVISION
 remember a project note
 show memory
 done (leave Config)
@@ -47,6 +49,10 @@ class Config:
             if lower=="show skills": return self.skills()
             if lower=="show proposals": return repr(self.s.proposals(project))
             if lower=="show metrics": return repr(self.s.metrics(project))
+            if lower=="show scripts": return repr({k:v["description"] for k,v in Evolution(self.s).scripts().items()})
+            if lower.startswith("rollback evolution "):
+                revision=int(lower.split()[-1]); Evolution(self.s).rollback(revision)
+                return "Local revision rolled back."
             if lower=="show memory": return repr(self.s.knowledge(project))
             if lower.startswith("show skill "): return self.s.skill_detail(lower[11:].strip())
             if lower.startswith("confirm models "):
