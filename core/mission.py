@@ -107,7 +107,7 @@ class Mission:
     def record(self,session_id,request_id,model,usage):
         if not request_id: return
         key=(session_id,request_id)
-        if key not in self.requests: self.requests[key]=(model or "not reported",*usage_pair(usage))
+        if key not in self.requests: self.requests[key]=(clean(model or "not reported"),*usage_pair(usage))
     def receipt(self,call_id,payload,status):
         if call_id and call_id in self.seen_receipts: return
         entries=[e for e in self.expected if e["call"]==call_id and not e["rejected"]]
@@ -135,7 +135,7 @@ class Mission:
     def pending(self):
         return bool(self.background_ids) or any(c["status"]=="running" for c in self.children.values())
     def summary(self):
-        rows=[];known=0;complete=not self.uncorrelated;has_numbers=False
+        rows=[];known=0;complete=not self.uncorrelated and not self.pending();has_numbers=False
         subjects=[(self.session,"EngOmar","parent")]+[(sid,c["name"],c["status"]) for sid,c in self.children.items()]
         grouped={}
         for sid,name,status in subjects:
@@ -165,6 +165,7 @@ class Mission:
         if missing:
             complete=False;rows.append(f"{missing} dispatch(es) without linked child receipt")
         if any(c["name"]=="Unattributed subagent" for c in self.children.values()): complete=False
+        if self.pending(): rows.append("Mission still has pending background receipts.")
         rows.append(f"Total observed: {known:,} tokens" if has_numbers else "Total observed: not reported")
         rows.append("Main-loop usage only"+(" · partial / missing data" if not complete else "")+"; not a billing total.")
         return frame("Execution Summary",rows)
@@ -247,4 +248,4 @@ class Missions:
         with self.lock:
             relevant=[m for m in self.history if m.session==sid]
             if not relevant: return "EngOmar | No mission usage recorded in this session."
-            return relevant[-1].summary()
+            return (self.active.get(sid) or relevant[-1]).summary()

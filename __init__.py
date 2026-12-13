@@ -146,10 +146,11 @@ def register(ctx):
         args=args or {}
         if session_id in fallback_sessions and tool_name!="engomar_configure": return {"action":"block","message":"Config AI fallback may only use engomar_configure."}
         managed={"delegate_task","skill_view","engomar_propose","engomar_evolve","engomar_calculate","engomar_skill","engomar_catalog","engomar_configure","engomar_plan"}
-        m=missions.active.get(session_id)
+        with missions.lock: m=missions.get(session_id,kwargs.get("turn_id"))
+        if m and m.session!=session_id: m=None
         if tool_name not in managed:
             # No work-plan gate for capability discovery or unrelated sessions.
-            if m and not m.summary_sent and tool_name not in {"tool_search","tool_describe","tool_details","clarify","todo"}:
+            if m and not m.summary_sent and services()[0].active(session_id) and tool_name not in {"tool_search","tool_describe","tool_details","clarify","todo"}:
                 with missions.lock:
                     message=None
                     if not m.sent:
@@ -206,7 +207,7 @@ def register(ctx):
                 try:
                     steps=planned_steps(tasks,caps,model_catalog(s))
                     with missions.lock:
-                        mission=missions.active.get(session_id)
+                        mission=missions.get(session_id,kwargs.get("turn_id"))
                         if mission is None or mission.summary_sent:
                             mission=missions.begin(session_id,kwargs.get("turn_id"),kwargs.get("model"))
                         message=mission.dispatch(steps,kwargs.get("tool_call_id"))
@@ -307,7 +308,7 @@ def register(ctx):
             return json.dumps({"error":"Ask EngOmar first"})
         try:
             with missions.lock:
-                m=missions.active.get(session_id)
+                m=missions.get(session_id,kwargs.get("turn_id"))
                 if m is None or m.summary_sent: m=missions.begin(session_id,kwargs.get("turn_id"),kwargs.get("model"))
                 steps=planned_steps(args.get("steps",[]),Capabilities(s,resolve_agent_cwd(),scope()),model_catalog(s),m.model,m.effort)
                 message=m.preview(steps)
@@ -333,14 +334,18 @@ def register(ctx):
             if (args or {}).get("action") in {"list","steer","stop","continue"}: return
             with missions.lock:
                 m=missions.get(session_id,kwargs.get("turn_id"))
-                if m and not m.summary_sent: m.receipt(kwargs.get("tool_call_id"),payload if isinstance(payload,dict) else {},status)
+                updates=[]
+                if m and m.session==session_id and not m.summary_sent:
+                    m.receipt(kwargs.get("tool_call_id"),payload if isinstance(payload,dict) else {},status)
+                    updates=list(m.queued_updates);m.queued_updates.clear()
+            for update in updates: notice(update)
             return
         if not isinstance(payload,dict) or payload.get("error") or status in {"error","blocked","failed","interrupted","cancelled"} or payload.get("success") is False: return
         args=args or {}
         name=args.get("id") if tool_name!="skill_view" else args.get("name",args.get("skill_name"))
         if not isinstance(name,str) or not name: return
         with missions.lock:
-            m=missions.get(session_id)
+            m=missions.get(session_id,kwargs.get("turn_id"))
             if not m or m.summary_sent: return
             role="principal-engineer" if session_id==m.session else m.children.get(session_id,{}).get("role")
             if tool_name=="engomar_calculate":
@@ -357,7 +362,8 @@ def register(ctx):
     def post_llm_call(session_id="",turn_id="",**kwargs):
         if session_id:
             fallback_sessions.discard(session_id); consumed_config.discard(session_id)
-            _,s=services(); Evolution(s,supported).revoke(session_id)
+            c,s=services(); Evolution(s,supported).revoke(session_id)
+            if not c.active(session_id): return
             with missions.lock:
                 m=missions.get(session_id,turn_id)
                 if m and m.session!=session_id: m=None
@@ -367,12 +373,13 @@ def register(ctx):
             notice(missions.finish(session_id,turn_id))
     def post_api_request(session_id="",turn_id="",api_request_id="",provider="",model="",response_model="",usage=None,api_duration=None,**kwargs):
         c,s=services()
-        missions.record(session_id,turn_id,api_request_id,response_model or model,usage)
         if c.active(session_id):
+            missions.record(session_id,turn_id,api_request_id,response_model or model,usage)
             s.record(s.session_info(session_id).get("project"),api_request_id,provider,response_model or model,usage,api_duration)
         else:
             with missions.lock: m=missions.by_child.get(session_id)
             if m and c.active(m.session):
+                missions.record(session_id,turn_id,api_request_id,response_model or model,usage)
                 s.record(s.session_info(m.session).get("project"),api_request_id,provider,response_model or model,usage,api_duration)
     ctx.register_hook("pre_llm_call",pre_llm_call)
     ctx.register_hook("pre_tool_call",pre_tool_call)
