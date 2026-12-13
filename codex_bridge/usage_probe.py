@@ -23,7 +23,16 @@ def db():
          input INTEGER, cached INTEGER, output INTEGER, reasoning INTEGER, total INTEGER)""")
     c.execute("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value REAL)")
     c.execute("CREATE TABLE IF NOT EXISTS allowed_roots (path TEXT PRIMARY KEY)")
+    c.execute("CREATE TABLE IF NOT EXISTS missions (session TEXT, turn TEXT, start_id INTEGER, end_id INTEGER, started REAL, ended REAL, mode TEXT, PRIMARY KEY(session,turn))")
     return c
+
+
+def in_scope(c, cwd):
+    if not isinstance(cwd, str) or not cwd:
+        return False
+    current = Path(cwd).resolve()
+    roots = [ROOT, *(Path(row[0]) for row in c.execute("SELECT path FROM allowed_roots"))]
+    return any(current.is_relative_to(root) for root in roots)
 
 
 def allow_cwd(value):
@@ -68,10 +77,8 @@ def record(event):
     if not isinstance(cwd, str) or not cwd:
         return
     # Global hook registration, but collect only explicitly approved project directories.
-    current = Path(cwd).resolve()
     with db() as c:
-        roots = [ROOT, *(Path(row[0]) for row in c.execute("SELECT path FROM allowed_roots"))]
-        if not any(current.is_relative_to(root) for root in roots):
+        if not in_scope(c, cwd):
             return
         c.execute("INSERT INTO calls VALUES (NULL,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
             time.time(), *(clean(event.get(k)) for k in (
@@ -115,28 +122,29 @@ def report():
         "groups": [{**dict(zip(names, k)), **aggregate(v)} for k, v in groups.items()]}, indent=2))
 
 
-def install(remove=False):
+def install(remove=False, lifecycle=False):
     home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
     path = home / "hooks.json"
     config = json.loads(path.read_text(encoding="utf-8-sig")) if path.exists() else {"hooks": {}}
     hooks = config.setdefault("hooks", {})
-    groups = hooks.setdefault(EVENT, [])
-    # Windows command quoting follows CreateProcess conventions; executable and script are absolute.
-    command = subprocess.list2cmdline([sys.executable, str(Path(__file__).resolve()), "record"])
-    handler = {"type": "command", "command": command, "timeout": 10}
-    present = any(handler in g.get("hooks", []) for g in groups)
-    if remove:
-        for g in groups:
-            g["hooks"] = [h for h in g.get("hooks", []) if h != handler]
-        hooks[EVENT] = [g for g in groups if g.get("hooks")]
-        if not present:
-            print("Probe hook not registered; no changes.")
-            return
-    else:
-        if present:
-            print("Probe hook already registered; no changes.")
-            return
-        groups.append({"hooks": [handler]})
+    entries = {"UserPromptSubmit": "start", "Stop": "finish"} if lifecycle else {EVENT: "record"}
+    changed = False
+    for event, action in entries.items():
+        groups = hooks.setdefault(event, [])
+        command = subprocess.list2cmdline([sys.executable, str(Path(__file__).resolve()), action])
+        handler = {"type": "command", "command": command, "timeout": 10}
+        present = any(handler in g.get("hooks", []) for g in groups)
+        if remove and present:
+            for g in groups:
+                g["hooks"] = [h for h in g.get("hooks", []) if h != handler]
+            hooks[event] = [g for g in groups if g.get("hooks")]
+            changed = True
+        elif not remove and not present:
+            groups.append({"hooks": [handler]})
+            changed = True
+    if not changed:
+        print("Requested hook registration already in desired state; no changes.")
+        return
     home.mkdir(parents=True, exist_ok=True)
     # Preserve other hook definitions; save an exclusive backup before any change.
     if path.exists():
@@ -153,7 +161,7 @@ def install(remove=False):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("action", choices=["install", "remove", "mark", "record", "report", "allow-cwd"])
+    p.add_argument("action", choices=["install", "remove", "mark", "record", "report", "allow-cwd", "install-lifecycle", "remove-lifecycle", "start", "finish", "missions", "compare", "analyze"])
     p.add_argument("directory", nargs="?")
     a = p.parse_args()
     if a.action == "allow-cwd":
@@ -164,6 +172,14 @@ def main():
         event = json.load(sys.stdin)
         if isinstance(event, dict):
             record(event)
+    elif a.action in ("start", "finish", "missions", "compare", "analyze"):
+        # Imported lazily so the already-qualified PostModelRequest path stays small.
+        import lifecycle
+        lifecycle.run(sys.modules[__name__], a.action, a.directory)
+    elif a.action == "install-lifecycle":
+        install(lifecycle=True)
+    elif a.action == "remove-lifecycle":
+        install(remove=True, lifecycle=True)
     elif a.action == "install":
         install()
     elif a.action == "remove":
