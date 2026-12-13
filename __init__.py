@@ -189,9 +189,11 @@ def register(ctx):
             updates=list(mission.queued_updates);mission.queued_updates.clear()
         for update in updates: notice(update)
         result=c.before_turn(session_id,user_message)
-        enabled=[r for r in s.agents().values() if r["enabled"]]
-        descriptions="; ".join(r.get("name",r["id"])+" ["+r["id"]+"]: "+r["description"] for r in enabled)
-        result["context"]+="\nAvailable agents: "+descriptions+"\nIdentify yourself as DrOmar. Handle simple requests directly; delegate only justified independent work. For a mission call dromar_plan with selected steps before substantive execution. DrOmar renders its own plan and change notices; NEVER repeat them in commentary or the final answer. If delivery is explicitly unavailable, use the tool-provided fallback once. Let Hermes display normal activity. Only return the requested answer, not a second execution report. Do not use grep, logs or extra tools to verify model/token statistics; the plugin reports observed usage separately. If the task requires actual model/effort and the receipt is missing, state that briefly. Do not wait for extra approval unless otherwise required. Before choosing specialist skills or reusable scripts, query dromar_catalog for the role or scripts. Choose only relevant enabled IDs; use dromar_skills and dromar_scripts on the delegate task if useful. Do not load entire libraries. Use native skill_view for bundled " + PLUGIN_ID + ":ID or trusted project IDs and references, dromar_skill for learned text skills. Project rules override generic guidance; do not bypass native trust or quarantine. Use registered formulas with dromar_calculate. Do not perform extra work for self-improvement. Show actual route receipts, not guessed usage."
+        result["context"]+=(" Handle small tasks directly. Fetch narrow sources once and reuse them. "
+                            "Use Reader only when substantial extraction warrants its extra calls; request bounded findings and source references, not raw files. "
+                            "For multi-step missions use dromar_plan. Discover only needed roles and capabilities via dromar_catalog. "
+                            "Do not repeat progress, plans, or usage in the answer. Do not bypass project trust or approvals. "
+                            "Use dromar_calculate for registered formulas.")
         if policy(s).mode=="assisted": result["context"]+=" If you already noticed a reusable improvement during this task, you may record at most one concise proposal using dromar_propose; no extra analysis or calls solely for improvement."
         return result
     def pre_tool_call(tool_name="",args=None,session_id="",**kwargs):
@@ -394,8 +396,7 @@ def register(ctx):
             posted=notice(message)
             result={"ok":True,"notice_posted":posted,"instruction":"Continue without repeating the plan."}
             if not posted:
-                result["fallback"]=message
-                result["instruction"]="Notice unavailable. Display fallback once, then continue."
+                result["instruction"]="Progress delivery unavailable; continue without including the plan in the answer."
             return json.dumps(result,ensure_ascii=False)
         except (ValueError,KeyError,TypeError,AttributeError) as exc: return json.dumps({"error":str(exc)})
     def subagent_start(parent_session_id="",parent_turn_id="",child_session_id="",child_role=None,child_goal="",**kwargs):

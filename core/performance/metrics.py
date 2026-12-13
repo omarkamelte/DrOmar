@@ -3,6 +3,7 @@ from collections import Counter
 from ..ui.icons import ICONS
 from ..ui.panels import frame
 from ..mission import clean
+from ..usage import uncached
 
 RATINGS={"vgood":2,"good":1,"bad":-1,"vbad":-2}
 def votes(db,project,kind,target):
@@ -90,7 +91,8 @@ def usage_report(store,project,mid=None,show_calls=False):
             if show_calls:
                 for r in db.execute("SELECT t.agent,t.id,u.* FROM eo_api_usage u JOIN eo_task_runs t ON t.mission=u.mission AND t.task=u.task WHERE u.mission=? ORDER BY u.created",(mid,)):
                     lines.append(f"🪙 Task {r['id']} · {name(r['agent'])} · {clean(r['provider'])}/{clean(r['model'])} · {r['request'][:8]}")
-                    lines.append(f"  Input {token(r['input_tokens'])} | Output {token(r['output_tokens'])} | Cached {token(r['cached_tokens'])} | Reasoning {token(r['reasoning_tokens'])} | Total {token(r['total_tokens'])}")
+                    lines.append(f"  Input {token(r['input_tokens'])} | Output {token(r['output_tokens'])} | Cached {token(r['cached_tokens'])} | Uncached {token(uncached(r['input_tokens'],r['cached_tokens']))} | Reasoning {token(r['reasoning_tokens'])} | Total {token(r['total_tokens'])}")
+                    lines.append(f"  Effort: {clean(r['effort']) if r['effort'] else 'not reported'} | Duration: {r['duration'] if r['duration'] is not None else 'not reported'}")
         if mid is None:
             # Preserve legacy aggregate separately; it cannot be assigned to individual roles.
             legacy=db.execute("SELECT COUNT(*) n,SUM(input_tokens) i,SUM(output_tokens) o FROM eo_metrics WHERE project=?",(project,)).fetchone()

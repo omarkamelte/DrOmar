@@ -170,7 +170,7 @@ class ContractTests(unittest.TestCase):
         h["post_api_request"](session_id="s",turn_id="t3",api_request_id="p3",model="gpt-6.3-astra",usage={"total_tokens":60})
         h["post_llm_call"](session_id="s",turn_id="t3")
         summary=self.host.notices[-1]
-        self.assertIn("Execution Summary",summary)
+        self.assertIn("Execution summary",summary)
         self.assertIn("DrOmar | gpt-6.3-astra | 180 tokens",summary)
         self.assertIn("Reader | gpt-6.2-sol | 230 tokens",summary)
         self.assertIn("Total observed: 410 tokens",summary)

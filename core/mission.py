@@ -1,5 +1,7 @@
 """Mission presentation and per-agent usage, independent of model-generated answers."""
 from collections import Counter
+from time import monotonic
+from .usage import breakdown, number, uncached
 from threading import RLock
 from uuid import uuid4
 from .dashboard import cell
@@ -39,14 +41,9 @@ def step_line(step):
 def mission_preview(tasks,caps,catalog):
     return frame("Mission Plan",[step_line(s) for s in planned_steps(tasks,caps,catalog)])
 
-def number(usage,*names):
-    for n in names:
-        v=usage.get(n) if isinstance(usage,dict) else getattr(usage,n,None)
-        if isinstance(v,int) and not isinstance(v,bool) and v>=0: return v
-    return None
-
 def usage_pair(usage):
-    return (number(usage,"input_tokens","prompt_tokens"),number(usage,"output_tokens","completion_tokens"),number(usage,"total_tokens"))
+    i,o,_,_,total=breakdown(usage)
+    return i,o,total
 
 class Mission:
     def __init__(self,session,turn,model,effort=None):
@@ -58,6 +55,7 @@ class Mission:
         self.observation_id=uuid4().hex;self.project=None;self.extra_capabilities=set();self.new_proposals=0;self.assisted_proposal_used=False
         self.background_ids=set();self.seen_receipts=set();self.uncorrelated=False
         self.ledger_id=None;self.ledger_error=False
+        self.started=monotonic();self.finished=None;self.details={}
     def preview(self,steps):
         if not self.sent:
             self.steps=list(steps);self.sent=True
@@ -110,7 +108,9 @@ class Mission:
     def record(self,session_id,request_id,model,usage):
         if not request_id: return
         key=(session_id,request_id)
-        if key not in self.requests: self.requests[key]=(clean(model or "not reported"),*usage_pair(usage))
+        if key not in self.requests:
+            self.requests[key]=(clean(model or "not reported"),*usage_pair(usage))
+            self.details[key]=breakdown(usage)
     def receipt(self,call_id,payload,status):
         if call_id and call_id in self.seen_receipts: return
         entries=[e for e in self.expected if e["call"]==call_id and not e["rejected"]]
@@ -138,46 +138,41 @@ class Mission:
     def pending(self):
         return bool(self.background_ids) or any(c["status"]=="running" for c in self.children.values())
     def summary(self):
-        rows=[];known=0;complete=not self.uncorrelated and not self.pending();has_numbers=False
-        subjects=[(self.session,"DrOmar","parent")]+[(sid,c["name"],c["status"]) for sid,c in self.children.items()]
-        grouped={}
+        subjects=[(self.session,"DrOmar","completed")]+[(sid,c["name"],c["status"]) for sid,c in self.children.items()]
+        header="Execution summary"+(f" · Mission #{self.ledger_id}" if self.ledger_id else "")
+        rows=[header,f"Duration: {(self.finished or monotonic())-self.started:.2f}s",
+              f"Requested model: {self.model} · requested effort: {self.effort or 'not reported'}"]
         for sid,name,status in subjects:
-            req=[r for (s,_),r in self.requests.items() if s==sid]
-            models=", ".join(sorted({r[0] for r in req})) or "not reported"
-            key=(name,models)
-            group=grouped.setdefault(key,{"amount":0,"count":0,"full":True,"has":False,"statuses":[]})
-            group["count"]+=1
-            group["statuses"].append(status)
-            group["full"]=group["full"] and bool(req)
-            for _,i,o,total in req:
-                if total is not None: amount=total;full=True
-                elif i is not None and o is not None: amount=i+o;full=True
-                else: amount=(i or 0)+(o or 0);full=False
-                observed=total is not None or i is not None or o is not None
-                group["has"]|=observed
-                group["amount"]+=amount
-                group["full"]&=full
-        for (name,models),g in grouped.items():
-            known+=g["amount"];complete&=g["full"];has_numbers|=g["has"]
-            val=f"{g['amount']:,} tokens" if g["has"] else "tokens not reported"
-            if g["has"] and not g["full"]: val+=" (partial)"
-            label=name+(f" ×{g['count']}" if g["count"]>1 else "")
-            status=", ".join(sorted(set(g["statuses"])-{"parent","completed"}))
-            marker="✅" if not status else "❌" if status in {"failed","error","timeout"} else "⚠"
-            rows.append(f"{marker} {label} | {models} | {val}"+(" | "+status if status else ""))
+            models=", ".join(sorted({v[0] for (owner,_),v in self.requests.items() if owner==sid})) or "not reported"
+            role_totals=[v[4] for (owner,_),v in self.details.items() if owner==sid]
+            measured=[v for v in role_totals if v is not None]
+            role_usage=f"{sum(measured):,} tokens" if measured else "tokens not reported"
+            if measured and len(measured)!=len(role_totals): role_usage+=" (partial)"
+            rows.append(f"{name} | {models} | {role_usage}"+(f" | {status}" if status!='completed' else ""))
+        values=list(self.details.values())
+        count=len(values)
+        def aggregate(items):
+            known=[v for v in items if v is not None]
+            return (f"{sum(known):,}" if known else "not reported")+(f" ({len(known)}/{count} calls)" if known and len(known)!=count else "")
+        i,o,c,r,t=[aggregate([v[k] for v in values]) for k in range(5)]
+        u=aggregate([uncached(v[0],v[2]) for v in values])
+        totals=[v[4] if v[4] is not None else v[0] if v[1] is None else v[1] for v in values]
+        total=aggregate(totals)
+        partial=any(v[4] is None for v in values)
+        rows.extend([f"Model calls: {count} observed" if count else "Model calls: not reported",
+                     f"Input: {i} · Cached: {c} · Uncached: {u}",
+                     f"Output: {o} · Reasoning tokens: {r}",
+                     "Total observed: "+(f"{total} tokens"+ (" (partial)" if partial else "") if total!='not reported' else total),
+                     f"Usage coverage: {sum(v[4] is not None for v in values)}/{count} observed calls with totals; not billing or quota."])
         missing=sum(e["child"] is None and not e["rejected"] for e in self.expected)
-        if missing:
-            complete=False;rows.append(f"{missing} dispatch(es) without linked child receipt")
-        if any(c["name"]=="Unattributed subagent" for c in self.children.values()): complete=False
-        if self.pending(): rows.append("Mission still has pending background receipts.")
-        rows.append(("🪙 Total observed: "+f"{known:,} tokens") if has_numbers else "🪙 Total observed: not reported")
-        rows.append("Main-loop usage only"+(" · partial / missing data" if not complete else "")+"; not a billing total.")
-        if self.new_proposals: rows.append(f"+ {self.new_proposals} improvement opportunities | Evolve-Plan DrOmar")
-        if self.ledger_error:rows.append("⚠ Persistent ledger may be incomplete; local database write failed.")
-        if self.ledger_id:
-            rows.insert(0,f"Mission #{self.ledger_id}")
-            rows.append("😄 vgood | 👍 good | 👎 bad | 😡 vbad")
-        return frame("Execution Summary",rows)
+        if missing: rows.append(f"{missing} dispatch(es) without linked child receipt")
+        if not count or partial or any(not any(key[0]==sid for key in self.details) for sid,_,_ in subjects):
+            rows.append("Usage is partial / missing data.")
+        if self.new_proposals: rows.append(f"{self.new_proposals} improvement opportunities · Evolve-Plan DrOmar")
+        if self.uncorrelated: rows.append("Some activity could not be correlated to this mission.")
+        if self.ledger_error: rows.append("Persistent ledger may be incomplete; local database write failed.")
+        if self.ledger_id: rows.append(f"Details: usage #{self.ledger_id} calls · Feedback: good | bad")
+        return "\n".join(rows)
 
 class Missions:
     """Keep concurrent parent missions isolated; only resume a verified host continuation."""
@@ -251,6 +246,7 @@ class Missions:
             if not m or m.session!=sid or m.summary_sent: return None
             m.parent_finished=True
             if m.pending(): return None
+            m.finished=monotonic()
             m.summary_sent=True
             return m.summary()
     def usage(self,sid):
