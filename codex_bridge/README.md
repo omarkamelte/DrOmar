@@ -62,8 +62,7 @@ python -m unittest discover -s tests -p test_codex_bridge.py -v
 Restart Codex Desktop, open the **DrOmar-Codex folder as a local project**,
 trust the project configuration after reviewing it, and create a new thread.
 The custom agent is defined in .codex/agents/dromar-reader.toml. It inherits
-the parent model and requests low reasoning for this smoke test; the actual
-runtime settings are not verified by the MCP server.
+the configured GPT-6.2 Sol model and requests low reasoning for the measurement test; actual runtime settings must be verified from host receipts. If project discovery fails, copy the agent TOML to the user's CODEX_HOME/agents directory and restart.
 
 1. Ask: "Use dromar-smoke MCP dromar_catalog with section agents and role reader,
    then section skills and role reader. Return both tool receipts and the data."
@@ -81,3 +80,48 @@ No writes to the registry or shared state. Token accounting is a separate
 qualification stage.
 
 Custom agents reference: https://developers.openai.com/codex/subagents
+
+## Stage three: observed per-agent token usage
+
+This is an opt-in smoke probe using the documented PostModelRequest command
+hook, not a model-generated estimate. It records metadata and reported counts
+only in a separate SQLite database under LOCALAPPDATA/DrOmar-Codex-smoke.
+No transcript, prompt, credentials or Hermes database is read or stored.
+
+From the test checkout on Windows (close Desktop before setup):
+
+```powershell
+git pull --ff-only
+python codex_bridge/usage_probe.py install
+$homePath = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { "$env:USERPROFILE\.codex" }
+Copy-Item .codex/agents/dromar-reader.toml "$homePath/agents/dromar-reader.toml"
+```
+
+Review and trust only the new PostModelRequest hook in Codex (CLI /hooks
+if needed), then restart Desktop. The installer preserves other hooks and
+backs up an existing hooks.json. The hook ignores working directories outside
+this test checkout. Before a fresh local thread, run:
+
+```powershell
+python codex_bridge/usage_probe.py mark
+```
+
+Select Astra for the parent if available; ask it to spawn exactly one native
+dromar_reader and retrieve assigned skills via MCP, wait and summarize.
+After completion, in PowerShell run:
+
+```powershell
+python codex_bridge/usage_probe.py report
+```
+
+Verify at least one measured request for each distinct agent identity/model.
+A missing agent ID remains unassigned; missing metrics remain null with
+coverage. Effort is reported only if supplied by the host; the requested low
+effort is not evidence of actual effort. Hook deliveries are not subscription
+quota or billing. This probe does not deduplicate duplicate hook installations.
+If zero records, check local cwd, hook trust and version support before rerunning.
+Run only one test thread inside the checkout during the measurement window.
+Remove the probe when done using usage_probe.py remove; records are retained.
+No automatic report injection or shared ledger migration is included.
+
+Reference: https://developers.openai.com/codex/hooks
