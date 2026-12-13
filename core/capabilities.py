@@ -29,7 +29,7 @@ class Capabilities:
             rows.append({"id":"project:"+sid,"source":"project (trust required)","enabled":sid not in self.project_disabled,"roles":entry["roles"]})
         return rows
     def scripts(self):
-        rows=[{"id":sid,"source":"bundled" if sid in BUILTIN else "learned","kind":"formula","description":v["description"],"access":"engomar_calculate","enabled":True,"variables":v["variables"]} for sid,v in Evolution(self.store).scripts().items()]
+        rows=[{"id":sid,"source":"bundled" if sid in BUILTIN else "learned","kind":"formula","description":v["description"],"access":"engomar_calculate","enabled":sid not in self.store.disabled_scripts(),"variables":v["variables"]} for sid,v in Evolution(self.store).scripts().items()]
         for entry in json.loads((ROOT/"registry"/"scripts.json").read_text(encoding="utf-8")):
             rows.append({**entry,"source":"bundled","enabled":True,"access":"manual only"})
         return sorted(rows,key=lambda x:x["id"])
@@ -43,5 +43,5 @@ class Capabilities:
         if section=="scripts":
             return [x for x in self.scripts() if x["kind"]=="formula" and x["enabled"]]
         if section=="agents":
-            return [{"id":a["id"],"description":a["description"],"tier":a["tier"]} for a in self.agents.values() if a["enabled"]]
+            return [{"id":a["id"],"name":a.get("name",a["id"]),"description":a["description"],"tier":a["tier"]} for a in self.agents.values() if a["enabled"]]
         raise ValueError("Unknown catalog section")

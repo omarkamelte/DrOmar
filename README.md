@@ -1,8 +1,8 @@
 # EngOmar
 
-**Ask. Execute. Evolve.** Local-first, self-evolving multi-agent engineering framework. Hermes first; OpenAI only in the current preview. All 14 initial roles start with low reasoning. A cheap adequate model is preferred over a larger model where possible. This is a heuristic, not a measured token saving.
+**Ask. Execute. Evolve.** Local-first, self-evolving multi-agent engineering framework. Hermes first; OpenAI only in the current preview. All 17 initial roles start with low reasoning. A cheap adequate model is preferred over a larger model where possible. This is a heuristic, not a measured token saving.
 
-## Install and use (0.5.2 qualification preview)
+## Install and use (0.6.0 qualification preview)
 
 Requires Hermes with its native plugin, delegation provider and auxiliary LLM APIs. Start with a test project and review the plugin source and requested capabilities. From the terminal:
 
@@ -51,11 +51,15 @@ Portable shell commands: `hermes plugins install omarkamelte/EngOmar` and `herme
 
 ## Bundled starter skills
 
-Ten official skills ship inside `skills/` and are assigned to the existing 14 low-reasoning agents through `registry/agents.json`. Seven capabilities are adapted from existing engineering practice (architecture governance, independent review, motion design, architecture discovery, principal engineering, solution architecture, and SEO audit). The SEO package preserves its MIT license and references. Generic versions contain no private project rules. See [starter skills](docs/starter-skills.md).
+Ten official skills ship inside `skills/`. The 17 named agents, their skill references, model policies, and reusable scripts have separate registries. No skill bodies are inserted into normal prompts; Omar discovers relevant metadata and selects specific IDs for delegation. Seven capabilities are adapted from existing engineering practice (architecture governance, independent review, motion design, architecture discovery, principal engineering, solution architecture, and SEO audit). The SEO package preserves its MIT license and references. Generic versions contain no private project rules. See [starter skills](docs/starter-skills.md).
 
 ## Project-local skills and branded PowerShell commands
 
 [Project skill discovery, role binding, local-only privacy and PowerShell setup](docs/project-skills.md). Reuses `.agents/skills` from the active project; no copying private skills to the public repository. After importing the reviewed module with `-NoClobber`, use `Install EngOmar` and `Update EngOmar` directly.
+
+## Configuration center
+
+`Config EngOmar` displays agents with names, state, predicted default route, thinking, and skill count; all skill and script IDs and status; and confirmed/advertised OpenAI models. No inference call is required by the dashboard. Use `show agents` for role skill references, `show agent WebSearcher`, `show skill seo-audit`, `show script binomial-pmf`, or `disable script binomial-pmf`. Use names or stable IDs for config. `Config EngOmat` is accepted as a typo alias. Omar's actual model is controlled by Hermes, shown when supplied by host metadata; default child routes are predictions, not observed usage. See [component boundaries](docs/components.md).
 
 ## Configuration and evolution
 

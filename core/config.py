@@ -12,7 +12,7 @@ set backend model MODEL_ID|auto
 set backend reasoning low|medium|high|xhigh|max
 disable agent frontend / enable agent frontend
 disable skill validation / enable skill validation
-show agents / show models / show skills / show skill validation
+show agents / show agent NAME / show models / show skills / show skill validation
 show skill project:SKILL_ID / disable skill project:SKILL_ID / enable skill project:SKILL_ID
 propose add a SQL Server specialist
 show proposals / show metrics / show scripts / show script SCRIPT_ID
@@ -21,7 +21,7 @@ rollback evolution REVISION
 remember a project note
 show memory
 done (leave Config)
-Agent IDs appear in the roster. Use /model and /reasoning low for the principal's actual runtime model/effort. New capabilities are proposals, not installed by Config."""
+Use agent names (e.g. WebSearcher, BackendDeveloper) or stable IDs. Use /model and /reasoning low for the principal's actual runtime model/effort. New capabilities are proposals, not installed by Config."""
 
 class Config:
     def __init__(self, store, advertised=None, supported=None, redact=None, cwd=None, project=None, principal_model=None, principal_effort=None):
@@ -48,12 +48,22 @@ class Config:
     def overview(self):
         pending=len(self.s.proposals(self.project,"pending")) if self.project else 0
         return self.dashboard().overview(pending,HELP)
+    def agent_id(self,value):
+        agents=self.s.agents()
+        if value in agents: return value
+        matches=[k for k,v in agents.items() if v.get("name",k).casefold()==value.casefold()]
+        if len(matches)==1: return matches[0]
+        raise ValueError("Unknown or ambiguous agent name")
     def handle(self, project, raw):
         text=raw.strip()
         lower=text.casefold()
         try:
             if lower in {"help","config engomar","config engomat"}: return self.overview()
             if lower=="show agents": return self.roster()
+            if lower.startswith("show agent "):
+                aid=self.agent_id(lower[11:].strip())
+                a=self.s.agents()[aid]
+                return "\n".join([a.get("name",aid)+" ["+aid+"]",a["description"],"Enabled: "+str(a["enabled"]),"Model policy: "+a["model"],"Thinking: "+a["reasoning"],"Skill references: "+", ".join(self.capabilities().for_role(aid))])
             if lower=="show models": return self.models()
             if lower=="show skills": return self.skills()
             if lower=="show proposals": return repr(self.s.proposals(project))
@@ -88,7 +98,7 @@ class Config:
             m=re.fullmatch(r"(enable|disable) (agent|skill) ((?:project:)?[a-z0-9-]+)",lower)
             if m:
                 enabled=m[1]=="enable"
-                if m[2]=="agent": self.s.update_agent(m[3],enabled=enabled)
+                if m[2]=="agent": self.s.update_agent(self.agent_id(m[3]),enabled=enabled)
                 elif m[3].startswith("project:"):
                     sid=m[3][8:]
                     if sid not in self.project_entries() or not self.project: raise ValueError("Unknown project skill")
@@ -98,6 +108,7 @@ class Config:
             m=re.fullmatch(r"set ([a-z0-9-]+) (model|reasoning) ([a-z0-9._-]+)",lower)
             if m:
                 aid, field, value=m.groups()
+                aid=self.agent_id(aid)
                 if aid=="principal-engineer": raise ValueError("Use native Hermes /model and /reasoning for the principal.")
                 if field=="reasoning":
                     agent=self.s.agents().get(aid)

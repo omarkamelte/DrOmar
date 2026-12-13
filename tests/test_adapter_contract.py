@@ -74,26 +74,50 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(self.host.hooks["pre_tool_call"](tool_name="delegate_task",args={"tasks":[{}]},session_id="s")["action"],"block")
     def test_bundled_skills_in_child_context(self):
         self.configured()
-        reply=self.host.hooks["pre_tool_call"](tool_name="delegate_task",args={"tasks":[{"engomar_role":"architect","goal":"review","context":"base"}]},session_id="s")
+        ctx=self.turn("Design architecture")["context"]
+        self.assertNotIn("architecture-governance",ctx)
+        items=self.call("engomar_catalog",{"section":"skills","role":"architect"})["items"]
+        self.assertIn("architecture-governance",[i["id"] for i in items])
+        self.assertTrue(all("text" not in i and "body" not in i for i in items))
+        hook=self.host.hooks["pre_tool_call"]
+        task={"engomar_role":"architect","goal":"review","context":"base"}
+        reply=hook(tool_name="delegate_task",args={"tasks":[task]},session_id="s")
+        self.assertNotIn("architecture-governance",reply["args"]["tasks"][0]["context"])
+        task["engomar_skills"]=["architecture-governance"]
+        reply=hook(tool_name="delegate_task",args={"tasks":[task]},session_id="s")
         self.assertEqual(reply["action"],"modify")
         self.assertIn("architecture-governance",reply["args"]["tasks"][0]["context"])
+        self.assertNotIn("solution-architect",reply["args"]["tasks"][0]["context"])
         self.turn("Config EngOmar"); self.turn("disable skill architecture-governance"); self.turn("done")
-        reply=self.host.hooks["pre_tool_call"](tool_name="delegate_task",args={"tasks":[{"engomar_role":"architect","goal":"review","context":"base"}]},session_id="s")
-        self.assertNotIn("architecture-governance",reply["args"]["tasks"][0]["context"])
+        self.assertEqual(hook(tool_name="delegate_task",args={"tasks":[task]},session_id="s")["action"],"block")
     def test_project_skills_child_context_and_no_raw_model_access(self):
         path=self.root/".agents"/"skills"/"solution-architect"
         path.mkdir(parents=True)
         (path/"SKILL.md").write_text("---\nname: solution-architect\n---\nPRIVATE BODY",encoding="utf-8")
         self.configured()
         context=self.turn("Design architecture")["context"]
-        self.assertIn("project:solution-architect",context)
+        self.assertNotIn("project:solution-architect",context)
         self.assertNotIn("PRIVATE BODY",context)
-        reply=self.host.hooks["pre_tool_call"](tool_name="delegate_task",args={"tasks":[{"engomar_role":"architect","goal":"review","context":"base"}]},session_id="s")
+        items=self.call("engomar_catalog",{"section":"skills","role":"architect"})["items"]
+        self.assertIn("project:solution-architect",[i["id"] for i in items])
+        task={"engomar_role":"architect","engomar_skills":["project:solution-architect"],"goal":"review","context":"base"}
+        reply=self.host.hooks["pre_tool_call"](tool_name="delegate_task",args={"tasks":[task]},session_id="s")
         self.assertEqual(reply["action"],"modify")
-        self.assertIn("solution-architect",reply["args"]["tasks"][0]["context"])
+        self.assertIn("project:solution-architect",reply["args"]["tasks"][0]["context"])
         self.assertIn("error",self.call("engomar_skill",{"id":"project:solution-architect"}))
         self.turn("Config EngOmar"); self.turn("disable skill project:solution-architect"); self.turn("done")
-        self.assertNotIn("project:solution-architect",self.turn("Design architecture")["context"])
+        self.assertEqual(self.host.hooks["pre_tool_call"](tool_name="delegate_task",args={"tasks":[task]},session_id="s")["action"],"block")
+    def test_config_dashboard_no_model_calls(self):
+        self.configured()
+        r=self.turn("Config EngOmat",model="gpt-6.3-astra",reasoning_effort="low")
+        self.assertEqual(r["action"],"block")
+        for word in ("CONFIGURATION CENTER","WebSearcher","ToolOperator","SKILL LIBRARY","SCRIPT LIBRARY","AVAILABLE MODELS","gpt-6.3-astra"):
+            self.assertIn(word,r["message"])
+        self.assertEqual(self.host.calls,[])
+        self.turn("disable script independent-events")
+        self.turn("done")
+        self.assertIn("error",self.call("engomar_calculate",{"id":"independent-events","inputs":{"p":.5,"q":.4}}))
+        self.assertNotIn("independent-events",[i["id"] for i in self.call("engomar_catalog",{"section":"scripts"})["items"]])
     def test_evolution_authorization_and_reuse(self):
         self.configured()
         self.turn("Config EngOmar"); self.turn("propose add a sum formula"); self.turn("done")

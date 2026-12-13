@@ -23,8 +23,8 @@ class Dashboard:
         self.catalog=catalog
         self.advertised=advertised
         self.supported=supported
-        self.principal_model=principal_model
-        self.principal_effort=principal_effort
+        self.principal_model=principal_model if isinstance(principal_model,str) else None
+        self.principal_effort=principal_effort if isinstance(principal_effort,str) else None
     def agents(self,detail=False):
         rows=[]
         for a in self.c.agents.values():
@@ -45,17 +45,17 @@ class Dashboard:
                 except ValueError:
                     model="not resolved"
             skills=self.c.for_role(aid)
-            rows.append((aid,state,model,effort,mode,len(skills)))
+            rows.append((a.get("name",aid),state,model,effort,mode,len(skills)))
         result=table(("Agent","State","Model / default route","Think","Mode","Skills"),rows,(20,5,23,8,8,6))
         if detail:
-            result+="\n\nSkill references (loaded only on demand):\n"+"\n".join(a+": "+(", ".join(self.c.for_role(a)) or "--") for a in self.c.agents)
+            result+="\n\nSkill references (loaded only on demand):\n"+"\n".join(self.c.agents[a].get("name",a)+" ["+a+"]: "+(", ".join(self.c.for_role(a)) or "--") for a in self.c.agents)
         return result
     def skills(self):
         rows=[(x["id"],"ON" if x["enabled"] else "OFF",x["source"],len(x["roles"])) for x in self.c.skills()]
         return table(("Skill","State","Source","Roles"),rows,(38,5,25,5))
     def scripts(self):
-        rows=[(x["id"],x["kind"],x["source"],"ON" if x["enabled"] else "OFF",x["access"]) for x in self.c.scripts()]
-        return table(("Script","Kind","Source","State","Access"),rows,(25,12,10,5,20))
+        rows=[(x["id"],x["kind"],x["source"],("MANUAL" if x["kind"]=="maintenance" else "ON" if x["enabled"] else "OFF"),x["access"]) for x in self.c.scripts()]
+        return table(("Script","Kind","Source","State","Access"),rows,(25,12,10,6,20))
     def models(self):
         confirmed=self.catalog.get("provider")
         rows=[]
@@ -71,7 +71,8 @@ class Dashboard:
         return "\n".join([
             "="*78,"  ENGOMAR  |  CONFIGURATION CENTER  |  v"+VERSION,"="*78,
             f"  Agents {sum(a['enabled'] for a in agents)}/{len(agents)} ON   |   Skills {sum(x['enabled'] for x in skills)}/{len(skills)} ON   |   Scripts {len(scripts)}   |   Pending {pending}",
-            "  OpenAI only  |  on-demand skills  |  local configuration","",
+            "  OpenAI only  |  on-demand skills  |  local configuration",
+            "  Routing provider: "+str(self.catalog.get("provider") or "not confirmed"),"",
             "01  AGENTS & MODEL ROUTING",self.agents(),
             "", "02  SKILL LIBRARY",self.skills(),
             "", "03  SCRIPT LIBRARY",self.scripts(),
