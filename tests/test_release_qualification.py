@@ -20,10 +20,10 @@ class QualificationTests(unittest.TestCase):
         m=self.mission()
         self.ledger.api(m,"session","r","openai-codex","gpt-6.3-astra",{"total_tokens":75})
         self.ledger.finish(m)
-        handle(self.store,"p","session","good DrOmar")
+        handle(self.store,"p","session","good -DrOmar")
         reopened=UserStore(self.path)
         self.assertIn("75 tokens",handle(reopened,"p","session","usage"))
-        self.assertIn("Satisfaction 100.0%",handle(reopened,"p","session","agent perf DrOmar"))
+        self.assertIn("Satisfaction 100.0%",handle(reopened,"p","session","agent perf -DrOmar"))
     def test_duplicate_receipts_same_task(self):
         m=self.mission()
         for _ in range(5):self.ledger.api(m,"session","r","openai-codex","gpt-6.3-astra",{"total_tokens":75})
@@ -31,11 +31,11 @@ class QualificationTests(unittest.TestCase):
     def test_mission_vote_does_not_rate_agent(self):
         m=self.mission();self.ledger.finish(m)
         handle(self.store,"p","session","vbad")
-        self.assertIn("Not rated",handle(self.store,"p","session","agent perf DrOmar"))
+        self.assertIn("Not rated",handle(self.store,"p","session","agent perf -DrOmar"))
     def test_off_disables_auto_suggestions_not_explicit_feedback(self):
         change_policy(self.store,"mode","off")
         m=self.mission();self.ledger.finish(m)
-        self.assertIn("Vote saved",handle(self.store,"p","session","bad DrOmar"))
+        self.assertIn("Vote saved",handle(self.store,"p","session","bad -DrOmar"))
         self.assertEqual(self.store.proposals("p"),[])
     def test_ordinary_english_not_intercepted(self):
         for message in ["Good morning, please explain the architecture","Rename the variable in the controller","Suggest three approaches to testing","Usage of a Python context manager"]:
@@ -58,3 +58,59 @@ class QualificationTests(unittest.TestCase):
         self.ledger.finish(m,"partial")
         self.assertIn("75",m.summary())
         self.assertIn("75 tokens",handle(self.store,"p","session","usage"))
+
+    def test_marked_names_and_explicit_legacy(self):
+        m=self.mission();self.ledger.finish(m)
+        self.assertIn("Vote saved",handle(self.store,"p","session","good ـDrOmar"))
+        self.assertIsNone(handle(self.store,"p","session","good Reader"))
+        self.assertIn("Unknown",handle(self.store,"p","session","good -Nobody"))
+        self.assertIn("history preserved",handle(self.store,"p","session","rename -Reader علي"))
+        self.assertIn("علي",handle(self.store,"p","session","agent perf ـعلي"))
+        self.assertIn("علي",handle(self.store,"p","session","agent perf Reader",explicit=True))
+        from core.config import Config
+        self.store.confirm_catalog("openai-codex",["gpt-6.2-sol"])
+        self.assertIn("saved",Config(self.store).handle("p","setmodel ـعلي sol"))
+        from core.performance.aliases import references
+        self.assertEqual(references(self.store.agents(),"Let -علي read and ـReviewer review"),["reader","reviewer"])
+    def test_split_receipts_and_conflicts(self):
+        m=self.mission()
+        for data in [{"input_tokens":70},{"output_tokens":5},{"input_tokens":99},{"total_tokens":75,"cached_tokens":50}]:
+            m.record("session","r","gpt-6.3-astra",data)
+            self.ledger.api(m,"session","r","openai-codex","gpt-6.3-astra",data)
+        self.ledger.finish(m)
+        with self.store.db() as db:
+            u=usage(db,"p");self.assertEqual(u["total"],75);self.assertEqual(u["calls"],1)
+            self.assertEqual(u["measured"],1);self.assertEqual(u["conflicts"],1)
+        self.assertIn("75 tokens",m.summary())
+        self.assertIn("conflicting fields",handle(self.store,"p","session","usage"))
+    def test_late_receipt_after_restart(self):
+        m=self.mission()
+        self.ledger.api(m,"session","r","openai-codex","gpt-6.3-astra",{"input_tokens":70})
+        self.ledger.finish(m)
+        reopened=Ledger(UserStore(self.path))
+        self.assertFalse(reopened.recover_receipt("session","unknown","r","openai-codex","gpt-6.3-astra",{"output_tokens":5}))
+        self.assertTrue(reopened.recover_receipt("session","turn","r","openai-codex","gpt-6.3-astra",{"output_tokens":5}))
+        self.assertIn("75 tokens",handle(self.store,"p","session","usage"))
+    def test_missing_delegation_metadata_not_guessed(self):
+        ms=Missions();m=ms.begin("p","t","gpt-6.3-astra")
+        m.background_ids.add("a")
+        self.assertIsNot(ms.begin("p","t2","gpt-6.3-astra",continuation=True),m)
+        self.assertEqual(m.background_ids,{"a"})
+        self.assertIs(ms.begin("p","t3","gpt-6.3-astra",continuation=True,origin_turn="t"),m)
+    def test_child_id_collision_not_reassigned(self):
+        ms=Missions();a=ms.begin("p","a","gpt-6.3-astra")
+        ms.start_child("p","a","child","goal","leaf")
+        b=ms.begin("p","b","gpt-6.3-astra")
+        ms.start_child("p","b","child","goal","leaf")
+        self.assertIs(ms.by_child["child"],a)
+        self.assertNotIn("child",b.children)
+    def test_10000_receipts_stress(self):
+        m=self.mission()
+        for i in range(10000):
+            self.ledger.api(m,"session",str(i),"openai-codex","gpt-6.3-astra",{"input_tokens":2,"output_tokens":1})
+        for i in range(100):
+            self.ledger.api(m,"session",str(i),"openai-codex","gpt-6.3-astra",{"input_tokens":2,"output_tokens":1})
+        self.ledger.finish(m)
+        with UserStore(self.path).db() as db:
+            u=usage(db,"p")
+            self.assertEqual((u["calls"],u["measured"],u["total"]),(10000,10000,30000))

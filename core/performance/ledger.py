@@ -26,6 +26,7 @@ class Ledger:
             CREATE TABLE IF NOT EXISTS eo_votes (mission INTEGER NOT NULL,kind TEXT NOT NULL,target TEXT NOT NULL,rating INTEGER NOT NULL CHECK(rating IN(-2,-1,1,2)),reason TEXT NOT NULL,created REAL NOT NULL,PRIMARY KEY(mission,kind,target));
             CREATE TABLE IF NOT EXISTS eo_proposal_links (project TEXT NOT NULL,proposal INTEGER NOT NULL,kind TEXT NOT NULL,target TEXT NOT NULL,source TEXT NOT NULL,PRIMARY KEY(project,proposal,kind,target));
             CREATE TABLE IF NOT EXISTS eo_usage_conflicts (mission INTEGER NOT NULL,task TEXT NOT NULL,request TEXT NOT NULL,field TEXT NOT NULL,PRIMARY KEY(mission,task,request,field));
+            CREATE TABLE IF NOT EXISTS eo_turn_links (session TEXT NOT NULL,turn TEXT NOT NULL,mission INTEGER NOT NULL,PRIMARY KEY(session,turn,mission));
             CREATE TABLE IF NOT EXISTS eo_unmatched_events (event TEXT PRIMARY KEY,kind TEXT NOT NULL,created REAL NOT NULL);
             CREATE INDEX IF NOT EXISTS eo_missions_project ON eo_missions(project,id);
             CREATE INDEX IF NOT EXISTS eo_tasks_agent ON eo_task_runs(agent,mission);
@@ -36,6 +37,8 @@ class Ledger:
             db.execute("INSERT OR IGNORE INTO eo_missions(key,project,session,state,started) VALUES (?,?,?,'running',?)",(m.observation_id,m.project,digest(m.session),time.time()))
             mid=db.execute("SELECT id FROM eo_missions WHERE key=?",(m.observation_id,)).fetchone()[0]
             db.execute("INSERT OR IGNORE INTO eo_task_runs(mission,task,agent,status,started,finished,effort) VALUES (?,?,?,'running',?,NULL,?)",(mid,digest(m.session),"principal-engineer",time.time(),m.effort))
+            for turn in m.parent_turns:
+                db.execute("INSERT OR IGNORE INTO eo_turn_links VALUES (?,?,?)",(digest(m.session),digest(turn),mid))
         m.ledger_id=mid
         return mid
     def child(self,m,sid):
@@ -50,6 +53,22 @@ class Ledger:
         with self.s.db() as db:
             db.execute("INSERT OR IGNORE INTO eo_unmatched_events VALUES (?,'continuation',?)",(digest((session,turn,delegation)),time.time()))
             db.execute("DELETE FROM eo_unmatched_events WHERE rowid IN (SELECT rowid FROM eo_unmatched_events ORDER BY created DESC LIMIT -1 OFFSET 1000)")
+    def recover_receipt(self,sid,turn,rid,provider,model,usage,elapsed=None,effort=None):
+        """Enrich only a uniquely identified existing request after restart/eviction."""
+        if not sid or not rid:return False
+        with self.s.db() as db:
+            rows=db.execute("SELECT DISTINCT u.mission FROM eo_api_usage u WHERE u.task=? AND u.request=?",(digest(sid),digest(rid))).fetchall()
+            if len(rows)!=1:return False
+            mid=rows[0][0]
+            if turn:
+                linked=db.execute("SELECT mission FROM eo_turn_links WHERE session=? AND turn=?",(digest(sid),digest(turn))).fetchall()
+                if linked and (len(linked)!=1 or linked[0][0]!=mid):return False
+                parent=db.execute("SELECT session FROM eo_missions WHERE id=?",(mid,)).fetchone()
+                if parent and parent[0]==digest(sid) and not linked:return False
+        from types import SimpleNamespace
+        m=SimpleNamespace(ledger_id=mid,receipt_conflicts=set())
+        self.api(m,sid,rid,provider,model,usage,elapsed,effort)
+        return True
     def api(self,m,sid,rid,provider,model,usage,elapsed=None,effort=None):
         if not getattr(m,"ledger_id",None) or not rid:return
         task=digest(sid)

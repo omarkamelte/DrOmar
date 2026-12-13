@@ -187,7 +187,7 @@ class Missions:
     def begin(self,sid,turn,model,continuation=False,origin_turn=None,delegation_id=None,effort=None):
         with self.lock:
             current=self.by_turn.get((sid,turn)) if turn else None
-            if current and not current.summary_sent:
+            if current:
                 self.active[sid]=current
                 return current
             if continuation:
@@ -197,6 +197,7 @@ class Missions:
                 if delegation_id:
                     matched=[m for m in candidates if delegation_id in m.background_ids]
                     candidates=matched
+                if not delegation_id and not origin_turn:candidates=[]
                 if len(candidates)==1:
                     m=candidates[0]
                     m.accept_completion(delegation_id)
@@ -231,7 +232,10 @@ class Missions:
     def start_child(self,parent,turn,child,goal,role):
         with self.lock:
             m=self.get(parent,turn)
-            if not m or m.summary_sent: return
+            if not m or m.summary_sent or not child: return
+            if child in self.by_child and self.by_child[child] is not m:
+                self.unmatched.append((parent,turn,child));self.unmatched=self.unmatched[-128:]
+                return
             m.child_start(child,goal,role)
             if child: self.by_child[child]=m
     def stop_child(self,parent,child,status,turn=None,role=None):

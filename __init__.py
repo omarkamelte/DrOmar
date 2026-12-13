@@ -183,7 +183,9 @@ def register(ctx):
         continuation=origin=="delegation_result" or kwargs.get("background_completion") is True
         mission=missions.begin(session_id,kwargs.get("turn_id"),reported_model,continuation=continuation,origin_turn=kwargs.get("parent_turn_id"),delegation_id=kwargs.get("delegation_id"),effort=kwargs.get("reasoning_effort"))
         mission.project=p
-        try: Ledger(s).begin(mission)
+        try:
+            ledger=Ledger(s);ledger.begin(mission)
+            if mission.uncorrelated:ledger.unmatched(session_id,kwargs.get("turn_id"),kwargs.get("delegation_id"))
         except sqlite3.Error: mission.ledger_error=True
         # Flush only queued additions from this mission, bound to the parent.
         with missions.lock:
@@ -496,8 +498,12 @@ def register(ctx):
         c,s=services()
         with missions.lock:
             m=missions.get(session_id,turn_id)
-            if not m or not m.project or m.summary_sent:return
-            if not c.active(m.session):return
+            # Never attach an unqualified late parent event to a newer turn.
+            if not m or not m.project or (session_id==m.session and not turn_id and len([x for x in missions.history if x.session==session_id])>1) or (m.summary_sent and not turn_id and session_id==m.session):
+                try: Ledger(s).recover_receipt(session_id,turn_id,api_request_id,provider,response_model or model,usage,api_duration,kwargs.get("reasoning_effort"))
+                except sqlite3.Error:pass
+                return
+            if not m.summary_sent and not c.active(m.session):return
             m.record(session_id,api_request_id,response_model or model,usage)
             try:
                 Ledger(s).api(m,session_id,api_request_id,provider,response_model or model,usage,api_duration,kwargs.get("reasoning_effort"))
