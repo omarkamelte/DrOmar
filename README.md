@@ -2,7 +2,7 @@
 
 **Ask. Execute. Evolve.** Local-first, self-evolving multi-agent engineering framework. Hermes first; OpenAI only in the current preview. All 17 initial roles start with low reasoning. A cheap adequate model is preferred over a larger model where possible. This is a heuristic, not a measured token saving.
 
-## Install and use (0.7.0 qualification preview)
+## Install and use (0.8.0 qualification preview)
 
 Requires Hermes with its native plugin, delegation provider and auxiliary LLM APIs. Start with a test project and review the plugin source and requested capabilities. From the terminal:
 
@@ -46,7 +46,11 @@ If your Hermes version cannot change the backend live, configure it per [Sprint 
 | Close EngOmar | session | Deactivate session-specific behavior |
 | Config EngOmar | session | Inspect models, skills, agents, memory, proposals and overrides |
 | Evolve-Plan EngOmar | session | Show collected proposals and their status; no inference or changes |
-| Evolve EngOmar | session | Explicitly authorize one local evolution batch |
+| Evolve EngOmar | session | Read-only evolution plan and next steps |
+| /engomar evolve P01 budget 5000 allow-soft | session | Explicitly authorize selected draft development under a soft token budget |
+| Approve EngOmar P01 | session | Publish a reviewed local draft without inference |
+| Reject EngOmar P01 | session | Dismiss a pending proposal or draft without inference |
+| Feedback EngOmar good/bad | session | Record explicit mission feedback |
 
 Portable shell commands: `hermes plugins install omarkamelte/EngOmar` and `hermes plugins update engomar`. On PowerShell, inspect and import the repository's EngOmar.psm1 to expose Install-EngOmar and Update-EngOmar. Hyphenated commands are intentional: no global shell aliases are overwritten. For pinned updates, explicitly select a new reviewed full commit SHA using the native installer. Stop/restart Hermes around updates.
 
@@ -66,7 +70,7 @@ Ten official skills ship inside `skills/`. The 17 named agents, their skill refe
 
 Inside Config use `show agents`, `show skills`, `show skill validation`, `disable agent frontend`, `set backend model auto`, `set backend reasoning low`, `show metrics`, `remember a project note`, `show memory`, `propose add a reusable arithmetic formula`, `show proposals`, and `done`. Text commands are deterministic, not unconstrained natural language. See [Sprint 3](docs/sprint-03.md).
 
-During active tasks, propose improvements without executing them. Type Evolve EngOmar when ready. After explicit authorization, native OpenAI developer and reviewer calls can propose local roles, text skills, bounded arithmetic formulas and explicitly requested unlocked tuning. At most three proposals per batch. Validated candidates publish transactionally; rejected/deferred ones remain pending. Reuse formulas via engomar_calculate, inspect with Config/show scripts, undo with Config/rollback evolution REVISION. See [Sprint 4](docs/sprint-04.md). General executable scripts and external skill installs are not automatically enabled.
+Passive observation records repeated improvement opportunities without extra model calls. Use `Evolve-Plan EngOmar` to select proposals, `/engomar evolve P01 budget 5000 allow-soft` for explicit development, and `Approve EngOmar P01` for local publication after review. Bare `Evolve EngOmar` is read-only. Reuse formulas via engomar_calculate, inspect with Config/show scripts, undo with Config/rollback evolution REVISION. See [continuous improvement](docs/continuous-improvement.md). General executable scripts and external skill installs are not automatically enabled.
 
 ## Five independently testable sprint checkpoints
 
@@ -98,7 +102,7 @@ The repository is public. An explicit redistribution license has not yet been se
 
 ### v0.6.1 quick start
 
-Use an OpenAI parent in Hermes. If the native advanced-delegation slash command is unavailable, exit the session and run `hermes config set delegation.backend engomar` from the shell, then open a new session. Then type `Ask EngOmar`. No manual catalog confirmation is needed when the Codex model cache is available. `Config EngOmar` is optional. `Evolve-Plan EngOmar` displays the latest 100 proposals for the current project, including pending and applied statuses; it does not authorize evolution. `Evolve EngOmar` processes up to three pending proposals. Native parent model and backend changes remain explicit; no hidden global configuration changes.
+Use an OpenAI parent in Hermes. If the native advanced-delegation slash command is unavailable, exit the session and run `hermes config set delegation.backend engomar` from the shell, then open a new session. Then type `Ask EngOmar`. No manual catalog confirmation is needed when the Codex model cache is available. `Config EngOmar` is optional. `Evolve-Plan EngOmar` displays the latest 100 proposals for the current project, including pending and applied statuses; it does not authorize evolution. Since v0.8.0, `Evolve EngOmar` is read-only; explicit selection, soft-budget consent and separate publication approval are required. Native parent model and backend changes remain explicit; no hidden global configuration changes.
 
 ## v0.7.0 configuration and mission plans
 

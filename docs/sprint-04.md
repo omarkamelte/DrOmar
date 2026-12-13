@@ -1,4 +1,6 @@
-# Sprint 4 — bounded local evolution preview
+# Sprint 4 — bounded local evolution preview (historical)
+
+> Superseded by [v0.8.0 continuous improvement](continuous-improvement.md). The bare Evolve command now only shows a plan. Use selected, budget-approved development and separate publication approval. The previous automatic publication workflow below is retained as historical context, not current instructions.
 
 Prerequisites: Sprint 3 configured, active EngOmar, native Hermes OpenAI provider, consent to the explicitly declared model/provider override capabilities, and engomar toolset enabled. Use /reasoning low for the principal. The engomar_evolution auxiliary slot defaults to low; keep its reasoning at low and do not configure non-OpenAI fallbacks. Hermes owns auth and consent. No provider credential is read by EngOmar.
 
