@@ -3,14 +3,14 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 GUIDANCE = (
     "EngOmar is active for this session. Act as Principal Engineer Omar. "
     "Choose the simplest sufficient approach; reuse existing tools and skills. "
     "Keep changes focused, verify results, report failures honestly. "
     "Preserve Hermes approvals and project instructions. Avoid unnecessary model calls. "
     "Do not change EngOmar's own code or settings during normal project work. "
-    "Use OpenAI models only; request low reasoning. Sprint 1 does not yet enforce "
+    "Use OpenAI models only; request low reasoning. Sprint 2 delegates using the configured native backend; parent controls remain native. It does not enforce "
     "per-agent routing or thinking; use Hermes /model and /reasoning low."
 )
 COMMANDS = {"ask engomar": "ask", "close engomar": "close",
@@ -47,7 +47,7 @@ class SessionController:
                 self.set_active(sid, True)
             except ValueError as exc:
                 return str(exc)
-            return f"EngOmar is active.\nVersion: {VERSION}\nRuntime: Hermes\nSprint 1: session guidance. Set /reasoning low and select OpenAI in /model."
+            return f"EngOmar is active.\nVersion: {VERSION}\nRuntime: Hermes\nSprint 2: native delegation when configured. Set /reasoning low and select OpenAI in /model."
         if action == "close":
             try:
                 self.set_active(sid, False)
@@ -57,7 +57,7 @@ class SessionController:
         if action in {"status", ""}:
             return f"EngOmar {VERSION}: {'active' if self.active(sid) else 'inactive'}"
         if action in {"config", "evolve"}:
-            return f"{action.title()} EngOmar is not implemented in Sprint 1."
+            return f"{action.title()} EngOmar is not implemented in Sprint 2."
         return "Usage: /engomar ask|close|status"
 
     def before_turn(self, sid, message):

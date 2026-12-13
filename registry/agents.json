@@ -1,0 +1,156 @@
+[
+  {
+    "id": "principal-engineer",
+    "description": "Own the plan, integration and acceptance.",
+    "tier": "standard",
+    "skills": [
+      "engineering-workflow"
+    ],
+    "enabled": true,
+    "reasoning": "low",
+    "model": "auto"
+  },
+  {
+    "id": "architect",
+    "description": "Design architecture, interfaces and scalability.",
+    "tier": "complex",
+    "skills": [
+      "engineering-workflow"
+    ],
+    "enabled": true,
+    "reasoning": "low",
+    "model": "auto"
+  },
+  {
+    "id": "developer",
+    "description": "Implement focused code changes and tests.",
+    "tier": "standard",
+    "skills": [
+      "engineering-workflow"
+    ],
+    "enabled": true,
+    "reasoning": "low",
+    "model": "auto"
+  },
+  {
+    "id": "backend",
+    "description": "Backend, APIs and database implementation.",
+    "tier": "standard",
+    "skills": [
+      "engineering-workflow"
+    ],
+    "enabled": true,
+    "reasoning": "low",
+    "model": "auto"
+  },
+  {
+    "id": "frontend",
+    "description": "Frontend implementation and accessibility.",
+    "tier": "standard",
+    "skills": [
+      "engineering-workflow"
+    ],
+    "enabled": true,
+    "reasoning": "low",
+    "model": "auto"
+  },
+  {
+    "id": "ux",
+    "description": "UX review and user journeys.",
+    "tier": "standard",
+    "skills": [
+      "engineering-workflow"
+    ],
+    "enabled": true,
+    "reasoning": "low",
+    "model": "auto"
+  },
+  {
+    "id": "qa",
+    "description": "Execute tests and reproduce failures.",
+    "tier": "standard",
+    "skills": [
+      "validation"
+    ],
+    "enabled": true,
+    "reasoning": "low",
+    "model": "auto"
+  },
+  {
+    "id": "security",
+    "description": "Threat model and independently review security.",
+    "tier": "complex",
+    "skills": [
+      "validation"
+    ],
+    "enabled": true,
+    "reasoning": "low",
+    "model": "auto"
+  },
+  {
+    "id": "reviewer",
+    "description": "Review correctness and regressions independently.",
+    "tier": "complex",
+    "skills": [
+      "validation"
+    ],
+    "enabled": true,
+    "reasoning": "low",
+    "model": "auto"
+  },
+  {
+    "id": "devops",
+    "description": "Build, deploy and monitor within user authority.",
+    "tier": "standard",
+    "skills": [
+      "validation"
+    ],
+    "enabled": true,
+    "reasoning": "low",
+    "model": "auto"
+  },
+  {
+    "id": "researcher",
+    "description": "Find and cite relevant evidence.",
+    "tier": "quick",
+    "skills": [
+      "research"
+    ],
+    "enabled": true,
+    "reasoning": "low",
+    "model": "auto"
+  },
+  {
+    "id": "data-scientist",
+    "description": "Reproducible statistics and mathematical reasoning.",
+    "tier": "standard",
+    "skills": [
+      "validation"
+    ],
+    "enabled": true,
+    "reasoning": "low",
+    "model": "auto"
+  },
+  {
+    "id": "capability-developer",
+    "description": "Propose and build reusable capabilities.",
+    "tier": "standard",
+    "skills": [
+      "engineering-workflow"
+    ],
+    "enabled": true,
+    "reasoning": "low",
+    "model": "auto"
+  },
+  {
+    "id": "skill-researcher",
+    "description": "Find skills; check provenance, license and trust.",
+    "tier": "quick",
+    "skills": [
+      "research"
+    ],
+    "enabled": true,
+    "reasoning": "low",
+    "model": "auto"
+  }
+]
