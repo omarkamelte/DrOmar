@@ -1,6 +1,6 @@
 """Dependency-free terminal display. No inference calls or terminal control escapes."""
 from textwrap import wrap
-from .routing import route
+from .routing import route, valid_model
 from .session import VERSION
 
 def cell(value):
@@ -63,10 +63,10 @@ class Dashboard:
             selected=set(self.catalog.get("models",[])) if p==confirmed else set()
             for m in sorted(selected|set(self.advertised.get(p,[]))):
                 levels=self.supported(p,m)
-                rows.append((p,m,"confirmed" if m in selected else "advertised",", ".join(levels) if levels else "unknown"))
+                rows.append((p,m,("confirmed" if self.catalog.get("source")=="confirmed" else "auto candidate") if m in selected else "advertised",", ".join(levels) if levels else "unknown"))
         result=table(("Provider","Model","Availability","Thinking levels"),rows,(15,26,12,24)) if rows else "No confirmed or advertised OpenAI catalog. Use /model then confirm models."
         return result+"\nAdvertised is not verified entitlement. Auto routes are predictions, not usage receipts."
-    def overview(self,pending,help_text):
+    def overview(self,pending,help_text,full=False):
         agents=list(self.c.agents.values());skills=self.c.skills();scripts=self.c.scripts()
         return "\n".join([
             "="*78,"  ENGOMAR  |  CONFIGURATION CENTER  |  v"+VERSION,"="*78,

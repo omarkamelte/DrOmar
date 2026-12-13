@@ -27,8 +27,10 @@ class DecouplingTests(unittest.TestCase):
             config=Config(store,project="p")
             with patch.object(store,"skill_detail",side_effect=AssertionError("body read")):
                 overview=config.overview()
-                for label in ("Reader","WebSearcher","ToolOperator","gpt-6-luna","independent-events","backup-state","seo-audit"):
+                for label in ("Reader","WebSearcher","ToolOperator","gpt-6-luna","show scripts","show skills"):
                     self.assertIn(label,overview)
+                full=config.handle("p","show all")
+                for label in ("independent-events","backup-state","seo-audit"): self.assertIn(label,full)
             config.handle("p","disable agent WebSearcher")
             self.assertFalse(store.agents()["web-searcher"]["enabled"])
             config.handle("p","set Reader model gpt-6-luna")

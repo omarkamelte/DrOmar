@@ -1,6 +1,6 @@
 """Deterministic text commands: only explicit user input changes local configuration."""
 import re
-from .routing import EFFORTS
+from .routing import EFFORTS, effective_catalog
 from .evolution import Evolution
 from .project_skills import catalog, read_skill
 from .capabilities import Capabilities
@@ -38,7 +38,7 @@ class Config:
     def capabilities(self):
         return Capabilities(self.s,self.cwd,self.project)
     def dashboard(self):
-        return Dashboard(self.capabilities(),self.s.catalog(),self.advertised,self.supported,self.principal_model,self.principal_effort)
+        return Dashboard(self.capabilities(),effective_catalog(self.s.catalog(),self.advertised),self.advertised,self.supported,self.principal_model,self.principal_effort)
     def roster(self):
         return self.dashboard().agents(detail=True)
     def models(self):
@@ -48,6 +48,17 @@ class Config:
     def overview(self):
         pending=len(self.s.proposals(self.project,"pending")) if self.project else 0
         return self.dashboard().overview(pending,HELP)
+    def plan(self,project):
+        from .dashboard import cell
+        rows=self.s.proposals(project)
+        pending=[x for x in rows if x["state"]=="pending"]
+        lines=["ENGOMAR | EVOLUTION PLAN",f"{len(pending)} pending / {len(rows)} shown (current project; latest 100)"]
+        for item in rows:
+            lines.append(f"#{item['id']} [{cell(item['state']).upper()} / {cell(item['origin'])}] {cell(item['text'])}")
+            if item["note"]: lines.append("  Note: "+cell(item["note"]))
+        if not rows: lines.append("No proposals yet. Work normally or use Config EngOmar > propose ...")
+        lines.append("Next: Evolve EngOmar to review and apply up to 3 pending proposals." if pending else "Next: continue working; proposals will appear here when recorded.")
+        return "\n".join(lines)
     def agent_id(self,value):
         agents=self.s.agents()
         if value in agents: return value
@@ -66,7 +77,8 @@ class Config:
                 return "\n".join([a.get("name",aid)+" ["+aid+"]",a["description"],"Enabled: "+str(a["enabled"]),"Model policy: "+a["model"],"Thinking: "+a["reasoning"],"Skill references: "+", ".join(self.capabilities().for_role(aid))])
             if lower=="show models": return self.models()
             if lower=="show skills": return self.skills()
-            if lower=="show proposals": return repr(self.s.proposals(project))
+            if lower in {"show proposals","evolve-plan engomar"}: return self.plan(project)
+            if lower=="show all": return self.dashboard().overview(len(self.s.proposals(project,"pending")),HELP,full=True)
             if lower=="show metrics": return repr(self.s.metrics(project))
             if lower=="show scripts": return self.dashboard().scripts()
             if lower.startswith("show script "):
@@ -113,13 +125,13 @@ class Config:
                 if field=="reasoning":
                     agent=self.s.agents().get(aid)
                     if not agent: raise ValueError("Unknown agent.")
-                    cat=self.s.catalog(); model=agent.get("model","auto")
+                    cat=effective_catalog(self.s.catalog(),self.advertised); model=agent.get("model","auto")
                     checks=cat.get("models",[]) if model=="auto" else [model]
                     if value not in EFFORTS: raise ValueError("Invalid reasoning level.")
                     if value!="low":
                         if not checks or any(value not in (self.supported(cat.get("provider"),x) or ()) for x in checks):
                             raise ValueError("Reasoning support not confirmed for all possible routes. Pin a supported model first.")
-                self.s.update_agent(aid,**{field:value})
+                self.s.update_agent(aid,available_models=effective_catalog(self.s.catalog(),self.advertised).get("models",[]),**{field:value})
                 return f"{aid} {field}={value}; user override saved. Principal runtime controls remain /model and /reasoning."
             if lower.startswith("propose "):
                 pid=self.s.propose(project,"user",self.redact(text[8:]))

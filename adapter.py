@@ -1,7 +1,7 @@
 """Native Hermes role delegation; official defaults plus local user overrides."""
 from agent.delegation_provider import DelegationProvider, DelegationRouteError
 from plugins.plugin_storage import plugin_data_dir
-from .core.routing import route
+from .core.routing import route, effective_catalog, discover_cached_models
 from .core.store import UserStore
 
 class EngOmarDelegation(DelegationProvider):
@@ -21,7 +21,7 @@ class EngOmarDelegation(DelegationProvider):
         store=UserStore(plugin_data_dir("engomar")/"state.sqlite3")
         role=store.agents().get(role_id)
         if not role: raise DelegationRouteError("Unknown EngOmar agent.")
-        cfg=store.catalog() or self.settings(config)
+        cfg=effective_catalog(store.catalog(),discover_cached_models(plugin_data_dir('engomar').parent.parent),self.settings(config))
         try:
             return route(role,task.get("engomar_complexity",role["tier"]),cfg.get("provider"),cfg.get("models",[]))
         except ValueError as exc:

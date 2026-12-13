@@ -50,6 +50,18 @@ def discover_cached_models(home):
         found[provider] = sorted({m for m in ids if valid_model(m)})
     return found
 
+def effective_catalog(confirmed, advertised, backend_settings=None):
+    """User choices win; discovery is provisional and never changes auth or billing."""
+    for config,source in ((confirmed,"confirmed"),(backend_settings,"configured")):
+        if config and config.get("provider") in PROVIDERS and config.get("models"):
+            return {**config,"source":source}
+    # Auto-discovery must not silently switch to metered API billing.
+    models=sorted({m for m in advertised.get("openai-codex",[]) if valid_model(m)})
+    if models:
+        normal=[m for m in models if not re.search(r"-\d+[km]$",m,re.I) or re.sub(r"-\d+[km]$","",m,flags=re.I) not in models]
+        return {"provider":"openai-codex","models":normal,"source":"auto (cached)"}
+    return {"source":"unavailable","models":[]}
+
 def route(role, complexity, provider, models, override=None, reasoning=None):
     if provider not in PROVIDERS:
         raise ValueError("Choose openai or openai-codex explicitly; no cross-provider fallback.")
@@ -57,7 +69,7 @@ def route(role, complexity, provider, models, override=None, reasoning=None):
         raise ValueError("Invalid task complexity.")
     allowed = sorted({m for m in models if valid_model(m)})
     if not allowed:
-        raise ValueError("No confirmed OpenAI models. Configure the available model list first.")
+        raise ValueError("No OpenAI catalog. Sign in with Hermes /model or confirm models explicitly.")
     if not role.get("enabled", False):
         raise ValueError("Agent disabled.")
     effort = reasoning or role.get("reasoning", "low")

@@ -53,10 +53,11 @@ class ContractTests(unittest.TestCase):
     def call(self,name,args,sid="s"):
         return json.loads(self.host.tools[name](args,session_id=sid))
     def configured(self):
-        self.turn("Ask EngOmar"); self.turn("Config EngOmar")
+        self.turn("Config EngOmar")
         self.turn("confirm models openai-codex gpt-6.2-sol gpt-6.3-astra")
-        self.turn("done")
+        self.turn("done"); self.turn("Ask EngOmar")
     def test_lifecycle(self):
+        self.configured()
         self.assertEqual(self.turn("Ask EngOmar")["action"],"block")
         self.assertIn("Principal Engineer",self.turn("Implement a fix")["context"])
         self.assertIsNone(self.turn("ordinary request","other"))
@@ -111,13 +112,22 @@ class ContractTests(unittest.TestCase):
         self.configured()
         r=self.turn("Config EngOmat",model="gpt-6.3-astra",reasoning_effort="low")
         self.assertEqual(r["action"],"block")
-        for word in ("CONFIGURATION CENTER","WebSearcher","ToolOperator","SKILL LIBRARY","SCRIPT LIBRARY","AVAILABLE MODELS","gpt-6.3-astra"):
+        for word in ("ENGOMAR | CONFIG","WebSearcher","ToolOperator","show skills","show scripts","show models","gpt-6.3-astra"):
             self.assertIn(word,r["message"])
         self.assertEqual(self.host.calls,[])
         self.turn("disable script independent-events")
         self.turn("done")
         self.assertIn("error",self.call("engomar_calculate",{"id":"independent-events","inputs":{"p":.5,"q":.4}}))
         self.assertNotIn("independent-events",[i["id"] for i in self.call("engomar_catalog",{"section":"scripts"})["items"]])
+    def test_plan_read_only(self):
+        self.configured()
+        self.turn("Config EngOmar"); self.turn("propose add sum formula"); self.turn("done")
+        reply=self.turn("Evolve-Plan EngOmar")
+        self.assertEqual(reply["action"],"block")
+        self.assertIn("add sum formula",reply["message"])
+        self.assertIn("PENDING",reply["message"])
+        self.assertEqual(self.host.calls,[])
+        self.assertIn("error",self.call("engomar_evolve",{}))
     def test_evolution_authorization_and_reuse(self):
         self.configured()
         self.turn("Config EngOmar"); self.turn("propose add a sum formula"); self.turn("done")

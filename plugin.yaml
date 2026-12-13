@@ -1,5 +1,5 @@
 name: engomar
-version: 0.6.0
+version: 0.6.1
 description: "EngOmar: governed local capability evolution, OpenAI role routing and Hermes integration."
 author: EngOmar
 capabilities:

@@ -75,12 +75,12 @@ class UserStore:
             if aid in result:
                 result[aid] = {**result[aid],**override}
         return result
-    def update_agent(self, aid, **changes):
+    def update_agent(self, aid, available_models=None, **changes):
         if aid not in self.agents():
             raise ValueError("Unknown agent: "+aid)
         if aid=="principal-engineer" and changes.get("enabled") is False:
             raise ValueError("Use Close EngOmar to deactivate the principal.")
-        if "model" in changes and changes["model"]!="auto" and changes["model"] not in self.catalog().get("models",[]):
+        if "model" in changes and changes["model"]!="auto" and changes["model"] not in (available_models if available_models is not None else self.catalog().get("models",[])):
             raise ValueError("Model not confirmed. Use 'confirm models' first.")
         if "reasoning" in changes and changes["reasoning"] not in EFFORTS:
             raise ValueError("Invalid reasoning level.")

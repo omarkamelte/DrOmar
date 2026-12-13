@@ -6,7 +6,7 @@ from .core.store import UserStore, project_id
 from .core.config import Config
 from .core.capabilities import Capabilities
 from .core.project_skills import catalog as project_catalog, role_skills
-from .core.routing import discover_cached_models, route, PROVIDERS, valid_model
+from .core.routing import discover_cached_models, effective_catalog, route, PROVIDERS, valid_model
 from .core.evolution import Evolution, CANDIDATE_SCHEMA, REVIEW_SCHEMA
 from .adapter import EngOmarDelegation
 from plugins.plugin_storage import plugin_data_dir
@@ -29,6 +29,8 @@ def register(ctx):
             return profile.supported_reasoning_efforts(model) if profile else None
         except (ImportError,AttributeError,TypeError,ValueError):
             return None
+    def model_catalog(store):
+        return effective_catalog(store.catalog(),discover_cached_models(plugin_data_dir("engomar").parent.parent))
     def config(store,**runtime):
         return Config(store,discover_cached_models(plugin_data_dir("engomar").parent.parent),supported,redact,cwd=resolve_agent_cwd(),project=scope(),principal_model=runtime.get('model'),principal_effort=runtime.get('reasoning_effort'))
     def command(raw_args,*,session_id="",platform="",**kwargs):
@@ -38,8 +40,16 @@ def register(ctx):
         if not session_id: return "Start a normal Hermes session first (session ID unavailable)."
         project=scope()
         if action=="ask":
+            cat=model_catalog(s)
+            model=kwargs.get("model")
+            if not cat.get("models"):
+                return "EngOmar | Setup required: sign in to OpenAI with /model, then Ask EngOmar."
+            if isinstance(model,str) and not valid_model(model):
+                return "EngOmar | Select an OpenAI model using /model, then Ask EngOmar."
             s.session(session_id,project)
-            return c.command(session_id,"ask")
+            c.command(session_id,"ask")
+            ready=sum(1 for agent in s.agents().values() if agent["enabled"])
+            return f"EngOmar is active | {ready} enabled agents | {cat['provider']} | Low default.\nNext: type your task. If delegation is not set, run /delegation engomar --now once.\nConfig EngOmar: settings | Evolve-Plan EngOmar: proposals."
         if action=="close":
             Evolution(s,supported).revoke(session_id)
             s.session(session_id,project)
@@ -50,11 +60,12 @@ def register(ctx):
             return config(s,**kwargs).overview()
         if action=="evolve":
             return "Type Evolve EngOmar as a normal message in an active session to authorize one evolution run."
+        if action in {"plan","evolve-plan"}: return config(s,**kwargs).plan(project)
         if action=="models": return config(s,**kwargs).models()
         if action=="agents": return config(s,**kwargs).roster()
         if action=="status" or not action: return c.command(session_id,"status")
         if action.startswith("config "): return config(s,**kwargs).handle(project,raw_args.strip()[7:])
-        return "Usage: /engomar ask|close|config|evolve|status|models|agents"
+        return "Usage: /engomar ask|close|config|plan|evolve|status|models|agents"
     def pre_llm_call(session_id="",user_message=None,platform="",parent_session_id=None,**kwargs):
         if parent_session_id or platform not in LOCAL or not session_id: return None
         c,s=services()
@@ -66,11 +77,11 @@ def register(ctx):
             c.set_active(session_id,False);s.session(session_id,p)
         if isinstance(user_message,str):
             normalized=" ".join(user_message.casefold().split())
-            commands={"ask engomar":"ask","close engomar":"close","config engomar":"config","config engomat":"config","evolve engomar":"evolve"}
+            commands={"ask engomar":"ask","close engomar":"close","config engomar":"config","config engomat":"config","evolve engomar":"evolve","evolve-plan engomar":"plan"}
             if normalized=="evolve engomar":
                 if not c.active(session_id): return {"action":"block","message":"Ask EngOmar first."}
                 if not s.proposals(p,"pending"): return {"action":"block","message":"No pending proposals in this project."}
-                if not s.catalog(): return {"action":"block","message":"Confirm your OpenAI models using Config EngOmar first."}
+                if not model_catalog(s).get("models"): return {"action":"block","message":"Sign in to OpenAI with /model first."}
                 s.session(session_id,p)
                 evolution.authorize(session_id,p)
                 return {"context":"User explicitly requested Evolve EngOmar. Call engomar_evolve exactly once with no arguments; report its actual receipt. Do not use terminal, install skills, or perform any other self-modification."}
@@ -151,7 +162,7 @@ def register(ctx):
         project=s.session_info(session_id).get("project")
         if not c.active(session_id) or not project or not e.consume(session_id,project):
             return json.dumps({"error":"No fresh user-authorized evolution grant"})
-        cat=s.catalog()
+        cat=model_catalog(s)
         if cat.get("provider") not in PROVIDERS or not cat.get("models"):
             return json.dumps({"error":"Confirm OpenAI catalog first"})
         if not all(ctx.has_capability(x) for x in ("llm.provider_override","llm.model_override")):

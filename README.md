@@ -2,7 +2,7 @@
 
 **Ask. Execute. Evolve.** Local-first, self-evolving multi-agent engineering framework. Hermes first; OpenAI only in the current preview. All 17 initial roles start with low reasoning. A cheap adequate model is preferred over a larger model where possible. This is a heuristic, not a measured token saving.
 
-## Install and use (0.6.0 qualification preview)
+## Install and use (0.6.1 qualification preview)
 
 Requires Hermes with its native plugin, delegation provider and auxiliary LLM APIs. Start with a test project and review the plugin source and requested capabilities. From the terminal:
 
@@ -19,7 +19,7 @@ Config EngOmar
 show models
 ```
 
-Confirm your **actual** OpenAI model IDs from the Hermes picker. Example syntax only (replace the IDs with models you can use):
+Cached OpenAI Codex models are now assigned automatically, without a confirmation step. Explicit confirmation remains optional to override the catalog. Example:
 
 ```text
 confirm models openai-codex gpt-6.2-sol gpt-6.3-astra
@@ -45,6 +45,7 @@ If your Hermes version cannot change the backend live, configure it per [Sprint 
 | Ask EngOmar | session | Activate principal and role routing |
 | Close EngOmar | session | Deactivate session-specific behavior |
 | Config EngOmar | session | Inspect models, skills, agents, memory, proposals and overrides |
+| Evolve-Plan EngOmar | session | Show collected proposals and their status; no inference or changes |
 | Evolve EngOmar | session | Explicitly authorize one local evolution batch |
 
 Portable shell commands: `hermes plugins install omarkamelte/EngOmar` and `hermes plugins update engomar`. On PowerShell, inspect and import the repository's EngOmar.psm1 to expose Install-EngOmar and Update-EngOmar. Hyphenated commands are intentional: no global shell aliases are overwritten. For pinned updates, explicitly select a new reviewed full commit SHA using the native installer. Stop/restart Hermes around updates.
@@ -59,7 +60,7 @@ Ten official skills ship inside `skills/`. The 17 named agents, their skill refe
 
 ## Configuration center
 
-`Config EngOmar` displays agents with names, state, predicted default route, thinking, and skill count; all skill and script IDs and status; and confirmed/advertised OpenAI models. No inference call is required by the dashboard. Use `show agents` for role skill references, `show agent WebSearcher`, `show skill seo-audit`, `show script binomial-pmf`, or `disable script binomial-pmf`. Use names or stable IDs for config. `Config EngOmat` is accepted as a typo alias. Omar's actual model is controlled by Hermes, shown when supplied by host metadata; default child routes are predictions, not observed usage. See [component boundaries](docs/components.md).
+`Config EngOmar` displays a compact agent routing table and the next action. Use `show all` for the full catalog, or `show skills`, `show scripts` and `show models`. Cached OpenAI Codex routes are provisional until a real request succeeds. No automatic paid API-provider switch. No inference call is required by the dashboard. Use `show agents` for role skill references, `show agent WebSearcher`, `show skill seo-audit`, `show script binomial-pmf`, or `disable script binomial-pmf`. Use names or stable IDs for config. `Config EngOmat` is accepted as a typo alias. Omar's actual model is controlled by Hermes, shown when supplied by host metadata; default child routes are predictions, not observed usage. See [component boundaries](docs/components.md).
 
 ## Configuration and evolution
 
@@ -94,3 +95,7 @@ Official plugin code, registry and SKILL.md files are separate from profile-loca
 - Later: signed versioned releases, contribution workflow and measured cross-runtime quality.
 
 The repository is public. An explicit redistribution license has not yet been selected by its owner. See the current source and CI for evidence; no claim of production readiness until the real Hermes gates pass.
+
+### v0.6.1 quick start
+
+Use an OpenAI parent in Hermes and select `/delegation engomar --now` once if not already selected. Then type `Ask EngOmar`. No manual catalog confirmation is needed when the Codex model cache is available. `Config EngOmar` is optional. `Evolve-Plan EngOmar` displays the latest 100 proposals for the current project, including pending and applied statuses; it does not authorize evolution. `Evolve EngOmar` processes up to three pending proposals. Native parent model and backend changes remain explicit; no hidden global configuration changes.
