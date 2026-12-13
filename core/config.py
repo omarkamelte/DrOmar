@@ -1,5 +1,9 @@
 """Deterministic text commands: only explicit user input changes local configuration."""
 import re
+import json
+from .improvement.policy import policy, change_policy
+from .improvement.development import Development
+from .improvement.presentation import plan as evolution_plan, evidence_view, performance_view
 from .routing import EFFORTS, effective_catalog
 from .commands import normalize, agent_numbers, resolve_model
 from .evolution import Evolution
@@ -22,6 +26,9 @@ show agents / show agent NAME / show models / show skills / show skill validatio
 show skill project:SKILL_ID / disable skill project:SKILL_ID / enable skill project:SKILL_ID
 propose add a SQL Server specialist
 show proposals / show metrics / show scripts / show script SCRIPT_ID
+show evolution | show evidence | show performance | show draft P01 | show evolution runs
+set evolution mode off|passive|assisted|budgeted
+set evolution budget 5000 | set evolution max-proposals 3
 disable script FORMULA_ID / enable script FORMULA_ID
 rollback evolution REVISION
 remember a project note
@@ -55,16 +62,7 @@ class Config:
         pending=len(self.s.proposals(self.project,"pending")) if self.project else 0
         return self.dashboard().overview(pending,HELP)
     def plan(self,project):
-        from .dashboard import cell
-        rows=self.s.proposals(project)
-        pending=[x for x in rows if x["state"]=="pending"]
-        lines=["ENGOMAR | EVOLUTION PLAN",f"{len(pending)} pending / {len(rows)} shown (current project; latest 100)"]
-        for item in rows:
-            lines.append(f"#{item['id']} [{cell(item['state']).upper()} / {cell(item['origin'])}] {cell(item['text'])}")
-            if item["note"]: lines.append("  Note: "+cell(item["note"]))
-        if not rows: lines.append("No proposals yet. Work normally or use Config EngOmar > propose ...")
-        lines.append("Next: Evolve EngOmar to review and apply up to 3 pending proposals." if pending else "Next: continue working; proposals will appear here when recorded.")
-        return "\n".join(lines)
+        return evolution_plan(self.s,project)
     def agent_id(self,value):
         agents=self.s.agents()
         if value in agents: return value
@@ -88,6 +86,18 @@ class Config:
             if lower in {"show proposals","evolve-plan engomar"}: return self.plan(project)
             if lower=="show all": return self.dashboard().overview(len(self.s.proposals(project,"pending")),HELP,full=True)
             if lower=="show metrics": return repr(self.s.metrics(project))
+            if lower=="show evolution":
+                p=policy(self.s)
+                return f"Mode: {p.mode} | Budget ceiling: {p.budget} (soft) | Max proposals: {p.max_proposals} | Publication approval: required"
+            if lower=="show evidence": return evidence_view(self.s,project)
+            if lower=="show performance": return performance_view(self.s,project)
+            if lower=="show evolution runs": return json.dumps(Development(self.s).runs(project),indent=2)
+            setting=re.fullmatch(r"set evolution (mode|budget|max-proposals|approval) ([a-z0-9-]+)",lower)
+            if setting:
+                change_policy(self.s,*setting.groups())
+                return "OK | evolution "+setting[1]+": "+setting[2]+" | saved."
+            draft=re.fullmatch(r"show draft p?([0-9]+)",lower)
+            if draft: return json.dumps(Development(self.s,self.supported).show_draft(project,int(draft[1])),indent=2,ensure_ascii=True)
             if lower=="show scripts": return self.dashboard().scripts()
             if lower.startswith("show script "):
                 aid=lower[12:].strip()

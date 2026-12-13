@@ -54,6 +54,7 @@ class Observer:
             values=[total if total is not None else i+o if i is not None and o is not None else None for _,i,o,total in req]
             tokens=sum(values) if values and all(x is not None for x in values) else None
             status=c.get("status","unknown")
+            if status in {"error","timeout"}: status="failed"
             self.e.add(project,"agent-run",role,key+":"+sid,model,tokens,status)
             if status in {"failed","error","timeout"}: self.e.add(project,"agent-failure",role,key+":"+sid,status="failed")
         for role,skill in m.extra_capabilities:

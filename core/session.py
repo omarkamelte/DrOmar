@@ -3,7 +3,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-VERSION = "0.7.1"
+VERSION = "0.8.0"
 GUIDANCE = (
     "EngOmar is active for this session. Act as EngOmar, the Principal Engineer. Identify yourself as EngOmar, not Omar. "
     "Choose the simplest sufficient approach; reuse existing tools and skills. "

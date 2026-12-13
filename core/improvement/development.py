@@ -35,6 +35,9 @@ class Development:
         with self.s.db() as db:
             db.execute("BEGIN IMMEDIATE")
             if db.execute("SELECT 1 FROM eo_development_runs WHERE project=? AND state='running'",(project,)).fetchone(): raise ValueError("A development run is already active; inspect runs before proceeding")
+            for pid in selection.ids:
+                row=db.execute("SELECT state FROM eo_proposals WHERE project=? AND id=?",(project,pid)).fetchone()
+                if not row or row[0]!="pending" or db.execute("SELECT 1 FROM eo_drafts WHERE project=? AND proposal=?",(project,pid)).fetchone(): raise ValueError("Selection changed; view the plan again")
             db.execute("INSERT INTO eo_development_runs(id,project,selection,budget,state,created) VALUES (?,?,?,?,?,?)",(run_id,project,json.dumps(selection.ids),selection.budget,"running",time.time()))
         budget=Budget(selection.budget,2*len(proposals))
         results=[]

@@ -1,6 +1,7 @@
 """Mission presentation and per-agent usage, independent of model-generated answers."""
 from collections import Counter
 from threading import RLock
+from uuid import uuid4
 from .dashboard import cell
 from .routing import route
 
@@ -55,6 +56,7 @@ class Mission:
         self.expected=[];self.sent=False;self.summary_sent=False;self.parent_finished=False
         self.parent_turns={turn} if turn else set()
         self.reported_skills=set();self.queued_updates=[]
+        self.observation_id=uuid4().hex;self.project=None;self.extra_capabilities=set();self.new_proposals=0;self.assisted_proposal_used=False
         self.background_ids=set();self.seen_receipts=set();self.uncorrelated=False
     def preview(self,steps):
         if not self.sent:
@@ -90,6 +92,7 @@ class Mission:
         self.reported_skills.add(key)
         selected={x for s in self.steps if role is None or s["role"]==role for x in s["skills"]}
         if name in selected or "project:"+name in selected or name.removeprefix("engomar:") in selected: return None
+        self.extra_capabilities.add((role,name))
         return frame("Plan Update",["+ Skill: "+clean(name,120)])
     def child_start(self,child_id,goal,role):
         if not child_id or child_id in self.children: return
@@ -168,6 +171,7 @@ class Mission:
         if self.pending(): rows.append("Mission still has pending background receipts.")
         rows.append(f"Total observed: {known:,} tokens" if has_numbers else "Total observed: not reported")
         rows.append("Main-loop usage only"+(" · partial / missing data" if not complete else "")+"; not a billing total.")
+        if self.new_proposals: rows.append(f"+ {self.new_proposals} improvement opportunities | Evolve-Plan EngOmar")
         return frame("Execution Summary",rows)
 
 class Missions:

@@ -21,10 +21,10 @@ def plan(store,project):
         if r["note"]: lines.append("  "+clean(r["note"],180))
     if not rows: lines.append("No proposals yet. Passive observation uses no model calls.")
     lines.extend(["View: Config EngOmar > show evidence | show performance | show draft P01",
-                  "Develop selected: Evolve EngOmar P01 budget 5000 allow-soft",
-                  "Approve EngOmar P01 | Reject EngOmar P01",
+                  "Develop selected: /engomar evolve P01 budget 5000 allow-soft",
+                  "Approve EngOmar P01 | Reject EngOmar P01 | Feedback EngOmar good/bad",
                   "Soft budget: input estimate + output caps + observed usage; a strict total cap is unavailable.",
-                  "No automatic development or publication."])
+                  "At most 2 model calls per selected proposal. No automatic development or publication."])
     return frame("Evolution Plan",lines)
 
 def evidence_view(store,project):

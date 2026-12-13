@@ -140,16 +140,20 @@ class UserStore:
             r=db.execute("SELECT project,configuring FROM eo_session WHERE id=?",(sid,)).fetchone()
             return dict(r) if r else {}
     def propose(self, project, origin, content):
+        return self.propose_with_status(project,origin,content)[0]
+    def propose_with_status(self,project,origin,content):
         content=content.strip()
         if not project or origin not in {"user","agent"} or not 1<=len(content)<=4000:
             raise ValueError("Provide a project-scoped proposal of 1–4000 characters.")
+        normalized=" ".join(content.casefold().split())
         with self.db() as db:
-            existing=db.execute("SELECT id FROM eo_proposals WHERE project=? AND text=? AND state='pending'",(project,content)).fetchone()
-            if existing:
-                return existing[0]
+            db.execute("BEGIN IMMEDIATE")
+            for existing in db.execute("SELECT id,text FROM eo_proposals WHERE project=? AND state='pending'",(project,)):
+                if " ".join(existing["text"].casefold().split())==normalized:
+                    return existing["id"],False
             c=db.execute("INSERT INTO eo_proposals(project,origin,text,created) VALUES (?,?,?,?)",(project,origin,content,time.time()))
             self.audit(db,"proposal queued: "+origin)
-            return c.lastrowid
+            return c.lastrowid,True
     def proposals(self, project, state=None):
         with self.db() as db:
             q="SELECT id,origin,text,state,note FROM eo_proposals WHERE project=?"

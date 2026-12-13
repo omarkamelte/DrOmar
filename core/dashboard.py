@@ -81,7 +81,7 @@ class Dashboard:
                    "Change: setmodel agnt03 model 05 | change Reader model to terra",
                    "Auto = chooses by task; pinned = fixed; host = Hermes parent.",
                    "Skills = available references, not loaded. AI fallback: ask <request>.",
-                   "Plan: Evolve-Plan EngOmar | Exit: done"]
+                   "Evolution: Evolve-Plan EngOmar | show evolution | Exit: done"]
             if not self.catalog.get("models"): lines.append("Next: done, sign in with /model, then Ask EngOmar.")
             elif self.principal_model!="gpt-6.3-astra" and "gpt-6.3-astra" in self.catalog.get("models",[]): lines.append("Next: done, /model gpt-6.3-astra --reasoning low, then Ask EngOmar.")
             elif not valid_model(self.principal_model): lines.append("Next: done, choose OpenAI using /model, then Ask EngOmar.")
