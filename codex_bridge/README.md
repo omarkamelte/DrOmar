@@ -61,7 +61,7 @@ python -m unittest discover -s tests -p test_codex_bridge.py -v
 
 Restart Codex Desktop, open the **DrOmar-Codex folder as a local project**,
 trust the project configuration after reviewing it, and create a new thread.
-The custom agent is defined in .codex/agents/dromar-reader.toml. It inherits
+The custom agent is defined in .codex/agents/dromar-reader.toml. It requests
 the configured GPT-6.2 Sol model and requests low reasoning for the measurement test; actual runtime settings must be verified from host receipts. If project discovery fails, copy the agent TOML to the user's CODEX_HOME/agents directory and restart.
 
 1. Ask: "Use dromar-smoke MCP dromar_catalog with section agents and role reader,
@@ -100,7 +100,7 @@ Copy-Item .codex/agents/dromar-reader.toml "$homePath/agents/dromar-reader.toml"
 Review and trust only the new PostModelRequest hook in Codex (CLI /hooks
 if needed), then restart Desktop. The installer preserves other hooks and
 backs up an existing hooks.json. The hook ignores working directories outside
-this test checkout. Before a fresh local thread, run:
+this test checkout and explicitly registered directories. Use allow-cwd with the actual Desktop project directory if different. Before a fresh local thread, run:
 
 ```powershell
 python codex_bridge/usage_probe.py mark
@@ -122,6 +122,87 @@ quota or billing. This probe does not deduplicate duplicate hook installations.
 If zero records, check local cwd, hook trust and version support before rerunning.
 Run only one test thread inside the checkout during the measurement window.
 Remove the probe when done using usage_probe.py remove; records are retained.
-No automatic report injection or shared ledger migration is included.
+Stage four below adds opt-in automatic summaries. Shared ledger migration is not included.
 
 Reference: https://developers.openai.com/codex/hooks
+
+## Stage four: automatic usage and efficiency qualification
+
+From the existing checkout, with Codex Desktop closed:
+
+```powershell
+git pull --ff-only
+python codex_bridge/usage_probe.py install-lifecycle
+$homePath = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { "$env:USERPROFILE\.codex" }
+Copy-Item .codex/agents/dromar-reader.toml "$homePath/agents/dromar-reader.toml"
+python -m unittest discover -s tests -p "test_codex*.py" -v
+```
+
+Review and trust the two new hooks (UserPromptSubmit and Stop) in Codex,
+then open a fresh thread in an already allowed project directory. Keep the
+existing PostModelRequest registration; no MCP re-registration or mark needed.
+Only one active root turn per session is supported. Wait for delegated work
+before returning; late child calls after Stop are not included in its summary.
+Existing raw usage rows remain unchanged. Other project scopes remain excluded.
+
+A simple question should be answered directly; substantial work gets one short
+plan and only useful delegation. Explicit delegation requests still work.
+Reader now has concise general-purpose instructions and reads only relevant
+evidence. This is instruction-level context optimization, not a guarantee that
+the host's tool schemas or inherited context shrink.
+
+The Stop hook returns a compact systemMessage (Codex displays it as a system
+notification/warning; placement depends on the client). It never blocks or asks
+the model to continue. Expect total, cached/uncached input, output, reasoning,
+elapsed seconds and per-agent model/attempts/tokens. Actual effort stays
+unreported if missing. Root identity with no agent ID is labeled unassigned.
+The report is based on observed deliveries, not billing or quota; duplicate
+registrations and late or missing deliveries can affect it. No prompt,
+assistant answer, transcript contents or credentials are persisted.
+
+### Matched benchmark
+
+Use two fresh local threads, the same root model and effort, same enabled tools,
+same cwd. Send exactly one of the following prompts in each (including newline):
+
+```text
+[DrOmar benchmark direct]
+Retrieve Reader's assigned skill from dromar-smoke MCP dromar_catalog (section skills, role reader). Return the skill ID and actual tool receipt.
+```
+
+```text
+[DrOmar benchmark delegated]
+Retrieve Reader's assigned skill from dromar-smoke MCP dromar_catalog (section skills, role reader). Return the skill ID and actual tool receipt.
+```
+
+The first is native direct execution with measurement enabled; the second
+forces one Reader. This isolates the delegation decision, not the full cost of
+disabling the entire plugin. Verify both returned research and a real receipt
+from an actual MCP call; record root effort and comparable cache conditions
+manually. Repeat in reversed order for a stronger comparison. No auto-run:
+the desktop model calls are real user quota.
+
+```powershell
+python codex_bridge/usage_probe.py missions
+python codex_bridge/usage_probe.py compare
+python codex_bridge/usage_probe.py analyze
+```
+
+Compare refuses mismatched root model, same-session pairs, missing full total
+coverage or missing/extra Reader. It reports observed delta, not causal proof
+or API dollars. Automatic analysis uses the latest 20 completed missions,
+excludes forced benchmarks, and proposes separate review items only when
+three distinct normal missions meet a threshold: average input >=20k per
+attempt, child share >=50% of total, or unreported effort. Proposals are
+persisted separately as evidence-linked advisory records; no automatic
+changes to policies, models, skills or code. Analyze returns current evidence.
+Thresholds are initial experimental heuristics, not optimal settings.
+
+To remove only lifecycle hooks:
+```powershell
+python codex_bridge/usage_probe.py remove-lifecycle
+```
+
+Keep the old probe installed if desired. No automatic change to Hermes state.
+Actual Windows Desktop rendering and event ordering require acceptance testing.
+Reference: https://learn.chatgpt.com/docs/hooks
