@@ -1,5 +1,6 @@
 """Bounded, local lifecycle reporting and advisory efficiency analysis."""
 import json
+from pathlib import Path
 import sqlite3
 import sys
 import time
@@ -7,6 +8,8 @@ import time
 POLICY = (
     "DrOmar: solve simple questions, calculations and single lookups directly. "
     "Delegate only explicit requests or substantial independent work with clear benefit. "
+    "Use dromar_reader for targeted reading when helpful; choose other available native agents only as justified. "
+    "Wait for all delegated work before answering. "
     "For substantial work state a short plan once; prefer one focused Reader over multiple agents. "
     "Give agents only the necessary task, paths and output constraints; avoid copying full history "
     "or listing unrelated tools/skills. Use minimal relevant evidence and reuse results. "
@@ -32,6 +35,7 @@ def begin(probe, event):
     if key is None:
         return {}
     prompt = event.get("prompt")
+    command = prompt.strip().casefold() if isinstance(prompt, str) else ""
     mode = "normal"
     if isinstance(prompt, str):
         for marker, candidate in MODES.items():
@@ -39,7 +43,25 @@ def begin(probe, event):
                 mode = candidate
                 break
     with probe.db() as c:
-        if not probe.in_scope(c, event.get("cwd")):
+        cwd = event.get("cwd")
+        if command == "ask dromar":
+            if not isinstance(cwd, str) or not cwd:
+                return {}
+            root = Path(cwd).resolve()
+            if not root.is_dir() or root == root.parent:
+                return {"systemMessage": "DrOmar: select a local project directory first."}
+            c.execute("INSERT OR REPLACE INTO active_sessions VALUES (?,?)", (key[0], str(root)))
+            c.execute("UPDATE missions SET ended=? WHERE session=? AND ended IS NULL", (time.time(), key[0]))
+            return {"systemMessage": "DrOmar active in this conversation. Ask normally; usage appears after every task.",
+                    "hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
+                                           "additionalContext": "DrOmar is now active. Reply briefly that it is ready; do not run tools or delegate."}}
+        if command == "close dromar":
+            c.execute("DELETE FROM active_sessions WHERE session=?", (key[0],))
+            c.execute("UPDATE missions SET ended=? WHERE session=? AND ended IS NULL", (time.time(), key[0]))
+            return {"systemMessage": "DrOmar inactive in this conversation.",
+                    "hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
+                                           "additionalContext": "DrOmar is inactive. Acknowledge briefly without tools."}}
+        if not probe.active_scope(c, key[0], cwd):
             return {}
         exists = c.execute("SELECT mode FROM missions WHERE session=? AND turn=?", key).fetchone()
         if exists:
@@ -110,11 +132,11 @@ def summary(d):
         f"DrOmar | {d['seconds']:.1f}s | {t['hook_attempts']} attempts | {fmt(t, 'total')} tokens",
         f"Input {fmt(t, 'input')} (cached {fmt(t, 'cached')}; uncached {fmt(t, 'uncached')}) | Output {fmt(t, 'output')} | Reasoning {fmt(t, 'reasoning')}",
     ]
-    for g in d["groups"][:6]:
-        role = g["role"] or ("unassigned" if not g["agent"] else "subagent")
-        lines.append(f"{role} / {g['model'] or 'unknown model'}: {fmt(g, 'total')} tokens, {g['hook_attempts']} attempts | In {fmt(g, 'input')} / cache {fmt(g, 'cached')} / out {fmt(g, 'output')} | effort {g['effort'] or 'unreported'}")
-    if len(d["groups"]) > 6:
-        lines.append(f"{len(d['groups']) - 6} additional groups in local report.")
+    for g in d["groups"]:
+        role = g["role"] or ("Principal" if not g["agent"] else "subagent")
+        if g["agent"]:
+            role += " [" + g["agent"][-8:] + "]"
+        lines.append(f"{role} / {g['model'] or 'unknown model'}: {fmt(g, 'total')} tokens, {g['hook_attempts']} attempts | In {fmt(g, 'input')} / cache {fmt(g, 'cached')} / out {fmt(g, 'output')} / uncached {fmt(g, 'uncached')} / reasoning {fmt(g, 'reasoning')} | effort {g['effort'] or 'unreported'}")
     return "\n".join(lines)
 
 
@@ -165,7 +187,7 @@ def finish(probe, event):
         return {}
     with probe.db() as c:
         c.row_factory = sqlite3.Row
-        if not probe.in_scope(c, event.get("cwd")):
+        if not probe.active_scope(c, key[0], event.get("cwd")):
             return {}
         m = c.execute("SELECT * FROM missions WHERE session=? AND turn=? AND ended IS NULL", key).fetchone()
         if not m:
