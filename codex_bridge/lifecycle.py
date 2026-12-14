@@ -1,6 +1,6 @@
 """Bounded, local lifecycle reporting and advisory efficiency analysis."""
 import json
-import statistics
+import sqlite3
 import sys
 import time
 
@@ -76,13 +76,14 @@ def details(probe, c, m):
         "session": m["session"], "turn": m["turn"], "mode": m["mode"],
         "seconds": round(max(0, m["ended"] - m["started"]), 2),
         "total": probe.aggregate(rows),
+        "status_counts": {status: sum(r["status"] == status for r in rows) for status in ("completed", "failed", "cancelled")},
         "groups": [{"agent": k[0], "role": k[1], "model": k[2], "effort": k[3],
                     **probe.aggregate(v)} for k, v in groups.items()],
     }
 
 
 def recent(probe, c, limit=20):
-    c.row_factory = __import__("sqlite3").Row
+    c.row_factory = sqlite3.Row
     rows = c.execute("SELECT * FROM missions WHERE end_id IS NOT NULL ORDER BY ended DESC LIMIT ?", (limit,)).fetchall()
     return [details(probe, c, m) for m in rows]
 
@@ -111,7 +112,7 @@ def summary(d):
     ]
     for g in d["groups"][:6]:
         role = g["role"] or ("unassigned" if not g["agent"] else "subagent")
-        lines.append(f"{role} / {g['model'] or 'unknown model'}: {fmt(g, 'total')} tokens, {g['hook_attempts']} attempts, effort {g['effort'] or 'unreported'}")
+        lines.append(f"{role} / {g['model'] or 'unknown model'}: {fmt(g, 'total')} tokens, {g['hook_attempts']} attempts | In {fmt(g, 'input')} / cache {fmt(g, 'cached')} / out {fmt(g, 'output')} | effort {g['effort'] or 'unreported'}")
     if len(d["groups"]) > 6:
         lines.append(f"{len(d['groups']) - 6} additional groups in local report.")
     return "\n".join(lines)
@@ -119,7 +120,7 @@ def summary(d):
 
 def proposals(samples):
     # Independent, deterministic rules. Never mutate routing or model choices.
-    rules = {"large-input": [], "delegation-overhead": [], "missing-effort": []}
+    rules = {"large-input": [], "delegation-overhead": [], "missing-effort": [], "failed-requests": []}
     for d in samples:
         if d["mode"] != "normal":
             continue
@@ -134,12 +135,16 @@ def proposals(samples):
         vals = [complete_metric(g, "total") for g in children]
         if total and children and all(v is not None for v in vals) and sum(vals) / total >= .5:
             rules["delegation-overhead"].append({**evidence, "child_token_share": round(sum(vals) / total, 3)})
+        failed = d.get("status_counts", {}).get("failed", 0)
+        if failed:
+            rules["failed-requests"].append({**evidence, "failed_attempts": failed})
         if groups and any(not g["effort"] for g in groups):
             rules["missing-effort"].append(evidence)
     actions = {
         "large-input": "Inspect tool schemas, loaded skills and inherited context; benchmark a bounded task before/after.",
         "delegation-overhead": "Review whether delegation improved quality or latency; compare against direct execution before changing routing.",
         "missing-effort": "Qualify runtime effort metadata; do not infer actual effort from configured effort.",
+        "failed-requests": "Investigate repeated failed model requests; measure retries before altering models or routing.",
     }
     return [{"id": k, "state": "proposed", "evidence": v, "action": actions[k]}
             for k, v in rules.items() if len(v) >= 3]
@@ -159,7 +164,7 @@ def finish(probe, event):
     if key is None:
         return {}
     with probe.db() as c:
-        c.row_factory = __import__("sqlite3").Row
+        c.row_factory = sqlite3.Row
         if not probe.in_scope(c, event.get("cwd")):
             return {}
         m = c.execute("SELECT * FROM missions WHERE session=? AND turn=? AND ended IS NULL", key).fetchone()
