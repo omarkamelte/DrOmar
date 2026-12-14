@@ -24,8 +24,43 @@ codex mcp add dromar-smoke -- $python (Join-Path (Get-Location) 'codex_bridge\se
 If the MCP is already registered from the preview, keep it (check `codex mcp list`).
 If CLI registration is unavailable, use the Desktop MCP settings to add a local
 STDIO server named `dromar-smoke`, using the absolute Python and server.py paths.
-Review and trust the three DrOmar hooks in Settings → Hooks or CLI `/hooks`.
-Restart Codex and open a local project/thread. Type once:
+### Activate and trust the Codex hooks (required)
+
+The setup command registers the hooks, but Codex will not run a new or
+changed hook until you approve its definition. Do this before using DrOmar.
+
+**Codex Desktop**
+
+1. Restart Codex after running setup.
+2. Click **Review hooks** if the composer shows that notice, or open
+   **Settings → Hooks**.
+3. Open each of the three DrOmar entries below. Check that the command points
+   to your installed `codex_bridge/usage_probe.py` and the expected argument.
+4. Trust/approve each reviewed hook and ensure it is enabled. Do not approve
+   unrelated or unknown commands.
+
+| Hook event | Script argument | Purpose |
+|---|---|---|
+| `UserPromptSubmit` | `start` | Recognize Ask/Close DrOmar and start task measurement |
+| `PostModelRequest` | `record` | Capture actual model usage for each agent |
+| `Stop` | `finish` | Close the task and display its automatic summary |
+
+**Alternative: Codex CLI**
+
+If the Desktop hook browser is unavailable, open PowerShell in your local
+project, run `codex`, then enter `/hooks` **inside the Codex interactive
+session**, not in PowerShell. Review and trust all three entries and ensure
+they are enabled. Exit the CLI and restart Desktop.
+
+Hooks are enabled by default in supported versions. If you previously
+disabled them in `config.toml`, set `hooks = true` under the existing
+`[features]` table; preserve other settings. Organization policy may
+restrict user hooks. See [hook troubleshooting](codex_bridge/README.md#activate-and-trust-hooks)
+and [OpenAI's hook trust instructions](https://learn.chatgpt.com/docs/hooks#review-and-trust-hooks).
+
+### Start DrOmar
+
+Open a local project/thread. Type once:
 
 ```text
 Ask DrOmar
@@ -54,7 +89,7 @@ python codex_bridge/usage_probe.py setup
 
 For an older single-branch preview clone, first run
 `git remote set-branches --add origin main` then `git fetch origin` before
-switching. Review/trust any new hooks and restart. Existing usage data is
+switching. Repeat the hook review steps above for any new or changed hooks and restart. Existing usage data is
 preserved; no need to re-register MCP when its path is unchanged.
 
 Optional local, no-inference reports: `python codex_bridge/usage_probe.py missions`,
