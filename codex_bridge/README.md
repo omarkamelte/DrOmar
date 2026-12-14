@@ -5,6 +5,64 @@ for installation and upgrade from the preview. No Hermes installation is needed.
 The adapter uses Python's standard library and local Codex hooks, not a paid
 API client. The MCP server exposes read-only bundled registry and formula tools.
 
+## Activate and trust hooks
+
+Run `python codex_bridge/usage_probe.py setup` from the installed DrOmar
+checkout with Codex closed. This registers three user-level command hooks in
+`$CODEX_HOME/hooks.json` (default on Windows:
+`%USERPROFILE%\.codex\hooks.json`). Registration alone is not approval.
+
+1. Open Codex Desktop. Select **Review hooks** in the composer when offered,
+   or open **Settings → Hooks**.
+2. Inspect each DrOmar hook and its source. The command must invoke your
+   Python executable and the absolute path to the installed
+   `codex_bridge/usage_probe.py`, with the corresponding argument:
+
+   | Event | Argument | Expected behavior |
+   |---|---|---|
+   | `UserPromptSubmit` | `start` | Activate/deactivate the session and start task tracking |
+   | `PostModelRequest` | `record` | Record host-reported model usage |
+   | `Stop` | `finish` | Finish the mission and display the summary |
+
+3. Review and trust each matching definition; ensure all three are enabled.
+   Never approve unknown commands or bypass hook trust.
+4. If the Desktop controls are unavailable, open PowerShell, run `codex`,
+   then type `/hooks` inside the interactive Codex session. Review and trust
+   the same three entries there. Exit CLI and restart Desktop.
+
+Codex enables hooks by default. If disabled, inspect the user
+`config.toml` and set the following in the existing features table (do not
+duplicate the table or replace unrelated settings):
+
+```toml
+[features]
+hooks = true
+```
+
+To inspect registration locally without using model tokens, run in PowerShell:
+
+```powershell
+$homePath = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
+Get-Content (Join-Path $homePath 'hooks.json')
+```
+
+This checks registration, not trust. Use the hook browser to confirm trust.
+Codex records approval for the current hook definition; review new or changed
+entries after updates. If a hook is missing, rerun setup, check that the same
+CODEX_HOME is used by Desktop and CLI, and review again. If the feature is
+unavailable or restricted by administrator policy, do not bypass the policy;
+use a supported configuration.
+
+**Acceptance:** in a new local thread, type `Ask DrOmar`, then
+`Calculate 27 × 13.` Expect 351 and an automatic usage notification with
+Principal, model and input/output counts. This live check uses model quota;
+the registration inspection above does not. If activation works but there is
+no usage notification, verify both PostModelRequest and Stop are trusted and
+enabled. If activation does not work, check UserPromptSubmit and the local
+project directory.
+
+Official reference: [Codex hook review and trust](https://learn.chatgpt.com/docs/hooks#review-and-trust-hooks).
+
 ## Daily use
 
 1. In a local project, open a new Codex thread and type `Ask DrOmar`.
