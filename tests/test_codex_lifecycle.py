@@ -25,6 +25,8 @@ class LifecycleTests(unittest.TestCase):
         self.patcher = patch.multiple(probe, STATE=state, DB=state / "usage.sqlite3")
         self.patcher.start()
         self.addCleanup(self.patcher.stop)
+        with probe.db() as c:
+            c.execute("INSERT INTO settings VALUES ('lifecycle_enabled',1)")
 
     def event(self, name, session="s", turn="t", **kwargs):
         return {"hook_event_name": name, "session_id": session, "turn_id": turn,
@@ -36,6 +38,10 @@ class LifecycleTests(unittest.TestCase):
                                     "input_tokens": i, "cached_input_tokens": cache, "output_tokens": o}))
 
     def start(self, session="s", turn="t", prompt="test"):
+        with probe.db() as c:
+            active = probe.active_scope(c, session, str(probe.ROOT))
+        if not active:
+            life.begin(probe, self.event("UserPromptSubmit", session, "activation", prompt="Ask DrOmar"))
         return life.begin(probe, self.event("UserPromptSubmit", session, turn, prompt=prompt))
 
     def stop(self, session="s", turn="t"):
@@ -57,7 +63,8 @@ class LifecycleTests(unittest.TestCase):
         stop = self.stop()
         self.assertEqual(set(stop), {"systemMessage"})
         self.assertIn("175 tokens", stop["systemMessage"])
-        self.assertIn("dromar_reader / sol", stop["systemMessage"])
+        self.assertIn("dromar_reader [child] / sol", stop["systemMessage"])
+        self.assertIn("Principal / root-model", stop["systemMessage"])
         self.assertEqual(self.stop(), {})
         d = self.samples()[0]
         self.assertEqual(d["total"]["total"], {"observed": 175, "coverage": "2/2"})
@@ -75,6 +82,45 @@ class LifecycleTests(unittest.TestCase):
         self.stop(turn="new")
         self.assertEqual(len(self.samples()),1)
         self.assertEqual(self.samples()[0]["turn"],"new")
+
+    def test_activation_close_and_new_session_isolation(self):
+        inactive = self.event("UserPromptSubmit", prompt="normal")
+        self.assertEqual(life.begin(probe, inactive), {})
+        self.record()
+        with probe.db() as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM calls").fetchone()[0], 0)
+        result = life.begin(probe, self.event("UserPromptSubmit", turn="activate", prompt="  aSk DrOmar  "))
+        self.assertIn("active", result["systemMessage"])
+        self.record(turn="activate")
+        life.begin(probe, inactive)
+        self.record()
+        self.record(session="other")
+        self.assertEqual(life.begin(probe, self.event("UserPromptSubmit", session="other", prompt="normal")), {})
+        self.stop()
+        self.assertEqual(self.samples()[0]["total"]["hook_attempts"], 1)
+        life.begin(probe, self.event("UserPromptSubmit", turn="close", prompt="Close DrOmar"))
+        self.assertEqual(life.begin(probe, self.event("UserPromptSubmit", turn="next", prompt="normal")), {})
+        self.record(turn="next")
+        with probe.db() as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM calls").fetchone()[0], 1)
+
+    def test_activation_pins_explicit_desktop_project(self):
+        project = Path(self.tmp.name) / "desktop"
+        project.mkdir()
+        start = self.event("UserPromptSubmit", turn="activate", prompt="Ask DrOmar")
+        start["cwd"] = str(project)
+        self.assertIn("active", life.begin(probe, start)["systemMessage"])
+        task = self.event("UserPromptSubmit")
+        task["cwd"] = str(project)
+        self.assertIn("hookSpecificOutput", life.begin(probe, task))
+        call = self.event(probe.EVENT, model="root", token_usage={"input_tokens":10,"output_tokens":1})
+        call["cwd"] = str(project)
+        probe.record(call)
+        call["cwd"] = str(project.parent)
+        probe.record(call)
+        stop = self.event("Stop")
+        stop["cwd"] = str(project)
+        self.assertIn("11 tokens", life.finish(probe,stop)["systemMessage"])
 
     def test_partial_coverage_not_zero(self):
         self.start()
