@@ -14,9 +14,18 @@ DB = STATE / "usage.sqlite3"
 EVENT = "PostModelRequest"
 
 
+class ClosingConnection(sqlite3.Connection):
+    """Commit or roll back, then release the SQLite file handle on Windows."""
+    def __exit__(self, exc_type, exc_value, traceback):
+        try:
+            return super().__exit__(exc_type, exc_value, traceback)
+        finally:
+            self.close()
+
+
 def db():
     STATE.mkdir(parents=True, exist_ok=True)
-    c = sqlite3.connect(DB, timeout=10)
+    c = sqlite3.connect(DB, timeout=10, factory=ClosingConnection)
     c.execute("""CREATE TABLE IF NOT EXISTS calls
         (id INTEGER PRIMARY KEY, at REAL, session TEXT, turn TEXT,
          agent TEXT, role TEXT, model TEXT, effort TEXT, status TEXT,
