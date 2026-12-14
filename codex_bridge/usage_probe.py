@@ -33,7 +33,15 @@ def db():
     c.execute("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value REAL)")
     c.execute("CREATE TABLE IF NOT EXISTS allowed_roots (path TEXT PRIMARY KEY)")
     c.execute("CREATE TABLE IF NOT EXISTS missions (session TEXT, turn TEXT, start_id INTEGER, end_id INTEGER, started REAL, ended REAL, mode TEXT, PRIMARY KEY(session,turn))")
+    c.execute("CREATE TABLE IF NOT EXISTS active_sessions (session TEXT PRIMARY KEY, cwd TEXT NOT NULL)")
     return c
+
+
+def active_scope(c, session, cwd):
+    if not isinstance(session, str) or not isinstance(cwd, str) or not cwd:
+        return False
+    row = c.execute("SELECT cwd FROM active_sessions WHERE session=?", (session,)).fetchone()
+    return bool(row and Path(cwd).resolve().is_relative_to(Path(row[0])))
 
 
 def in_scope(c, cwd):
@@ -87,7 +95,11 @@ def record(event):
         return
     # Global hook registration, but collect only explicitly approved project directories.
     with db() as c:
-        if not in_scope(c, cwd):
+        if active_scope(c, event.get("session_id"), cwd):
+            # Active mission only: exclude activation/close acknowledgments and idle calls.
+            if not c.execute("SELECT 1 FROM missions WHERE session=? AND ended IS NULL", (event.get("session_id"),)).fetchone():
+                return
+        elif c.execute("SELECT 1 FROM settings WHERE key='lifecycle_enabled' AND value=1").fetchone() or not in_scope(c, cwd):
             return
         c.execute("INSERT INTO calls VALUES (NULL,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
             time.time(), *(clean(event.get(k)) for k in (
@@ -151,6 +163,12 @@ def install(remove=False, lifecycle=False):
         elif not remove and not present:
             groups.append({"hooks": [handler]})
             changed = True
+    if lifecycle:
+        with db() as c:
+            c.execute("INSERT OR REPLACE INTO settings VALUES ('lifecycle_enabled',?)", (0 if remove else 1,))
+            if remove:
+                c.execute("DELETE FROM active_sessions")
+                c.execute("UPDATE missions SET ended=? WHERE ended IS NULL", (time.time(),))
     if not changed:
         print("Requested hook registration already in desired state; no changes.")
         return
@@ -168,9 +186,29 @@ def install(remove=False, lifecycle=False):
         print("Review/trust this exact hook in Codex before running it.")
 
 
+def setup():
+    """Install reviewed local hooks and Reader without overwriting unrelated definitions."""
+    home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+    target = home / "agents" / "dromar-reader.toml"
+    source = ROOT / ".codex" / "agents" / "dromar-reader.toml"
+    data = source.read_bytes()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if not target.exists() or target.read_bytes() != data:
+        if target.exists():
+            backup = target.with_name(target.name + ".dromar-backup-" + str(time.time_ns()))
+            with backup.open("xb") as f:
+                f.write(target.read_bytes())
+        tmp = target.with_name(target.name + ".dromar-tmp-" + str(time.time_ns()))
+        tmp.write_bytes(data)
+        os.replace(tmp, target)
+    install()
+    install(lifecycle=True)
+    print("Reader installed. Review/trust hooks, restart Codex, then type Ask DrOmar.")
+
+
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("action", choices=["install", "remove", "mark", "record", "report", "allow-cwd", "install-lifecycle", "remove-lifecycle", "start", "finish", "missions", "compare", "analyze"])
+    p.add_argument("action", choices=["install", "remove", "mark", "record", "report", "allow-cwd", "install-lifecycle", "remove-lifecycle", "start", "finish", "missions", "compare", "analyze", "setup"])
     p.add_argument("directory", nargs="?")
     a = p.parse_args()
     if a.action == "allow-cwd":
@@ -185,6 +223,8 @@ def main():
         # Imported lazily so the already-qualified PostModelRequest path stays small.
         import lifecycle
         lifecycle.run(sys.modules[__name__], a.action, a.directory)
+    elif a.action == "setup":
+        setup()
     elif a.action == "install-lifecycle":
         install(lifecycle=True)
     elif a.action == "remove-lifecycle":
