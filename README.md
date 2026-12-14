@@ -1,6 +1,72 @@
 # DrOmar
 
-**Ask. Execute. Evolve.** Local-first, self-evolving multi-agent engineering framework. Hermes first; OpenAI only in the current preview. All 17 initial roles start with low reasoning. A cheap adequate model is preferred over a larger model where possible. This is a heuristic, not a measured token saving.
+**Ask. Execute. Evolve.** Local-first, self-evolving multi-agent engineering framework. Hermes and a local Codex adapter; OpenAI only in the current preview. All 17 initial roles start with low reasoning. A cheap adequate model is preferred over a larger model where possible. This is a heuristic, not a measured token saving.
+
+## Quick start — Codex Desktop / CLI (local Windows)
+
+The Codex adapter uses native Codex agents, MCP and trusted lifecycle hooks.
+A separate local ledger measures actual reported model requests per agent.
+The native UI stays intact. No Hermes installation or external API key is required
+for Codex; sign in to Codex and use a version supporting PostModelRequest hooks
+and custom agents. Windows Desktop token capture and summary were exercised
+with GPT-6.3 Astra and GPT-6.2 Sol; model availability depends on your account.
+
+Close Codex, review the repository and run in PowerShell (Python 3.11+ and Git required):
+
+```powershell
+git clone https://github.com/omarkamelte/DrOmar.git "$env:USERPROFILE\DrOmar-Codex"
+cd "$env:USERPROFILE\DrOmar-Codex"
+python codex_bridge/usage_probe.py setup
+$python = (Get-Command python.exe -CommandType Application -ErrorAction Stop).Source
+codex mcp add dromar-smoke -- $python (Join-Path (Get-Location) 'codex_bridge\server.py')
+```
+
+If the MCP is already registered from the preview, keep it (check `codex mcp list`).
+If CLI registration is unavailable, use the Desktop MCP settings to add a local
+STDIO server named `dromar-smoke`, using the absolute Python and server.py paths.
+Review and trust the three DrOmar hooks in Settings → Hooks or CLI `/hooks`.
+Restart Codex and open a local project/thread. Type once:
+
+```text
+Ask DrOmar
+```
+
+Then ask naturally in the same conversation, for example:
+"Review the validation logic in these files and suggest corrections."
+Simple tasks run directly; substantive tasks get a short plan and only useful
+delegation. After every completed task, a native system notification shows
+elapsed time, calls, total input, cached/uncached input, output, reasoning and
+a breakdown by each observed agent/model. No prompt templates or manual
+`mark`/`report` commands are required. Use `Close DrOmar` to deactivate.
+A new thread starts inactive. Activation is scoped to its local project and
+session. Acknowledging activation/deactivation may itself use a model call;
+those control turns are not included in task usage.
+
+**Update** an existing checkout (close Codex first; ensure your local changes are saved):
+
+```powershell
+cd "$env:USERPROFILE\DrOmar-Codex"
+git fetch origin
+git switch main
+git pull --ff-only origin main
+python codex_bridge/usage_probe.py setup
+```
+
+For an older single-branch preview clone, first run
+`git remote set-branches --add origin main` then `git fetch origin` before
+switching. Review/trust any new hooks and restart. Existing usage data is
+preserved; no need to re-register MCP when its path is unchanged.
+
+Optional local, no-inference reports: `python codex_bridge/usage_probe.py missions`,
+`compare`, or `analyze`. See the [Codex guide](codex_bridge/README.md) for
+benchmarking, troubleshooting, configuration and removal.
+
+**Scope:** Codex currently includes the native custom Reader (Sol/low requested),
+the shared bundled registry/formulas and native Codex delegation. The other
+Hermes custom role profiles, configuration UI, shared memory and approved
+evolution builder are not yet ported. Actual effort is displayed only when the
+host supplies it. Counts are observed attempts, not subscription quota or billing.
+Context/latency savings are not guaranteed. See [OpenAI hooks](https://learn.chatgpt.com/docs/hooks).
 
 ## Quick start — Hermes (Windows PowerShell)
 
@@ -119,7 +185,7 @@ Official plugin code, registry and SKILL.md files are separate from profile-loca
 
 - 1.0: pass actual Windows/Linux Hermes installation, dispatch, evolution, upgrade and rollback gates; measure token savings and qualify a stable distribution.
 - 1.x: safe reviewed external skill provenance and installation, isolated executable-script development, broader model/effort discovery and evidence-based tuning; improve natural-language configuration and parent routing where native APIs permit.
-- 2.x: Codex adapter; preserve the same local governance and role contracts.
+- 2.x: expand the existing Codex adapter to the full local governance and role contracts.
 - 3.x: Claude Code adapter; optional other model providers after separate qualification. No claim of present support.
 - Later: signed versioned releases, contribution workflow and measured cross-runtime quality.
 
