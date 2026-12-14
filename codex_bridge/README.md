@@ -193,7 +193,7 @@ coverage or missing/extra Reader. It reports observed delta, not causal proof
 or API dollars. Automatic analysis uses the latest 20 completed missions,
 excludes forced benchmarks, and proposes separate review items only when
 three distinct normal missions meet a threshold: average input >=20k per
-attempt, child share >=50% of total, or unreported effort. Proposals are
+attempt, child share >=50% of total, unreported effort, or observed failed model requests. Proposals are
 persisted separately as evidence-linked advisory records; no automatic
 changes to policies, models, skills or code. Analyze returns current evidence.
 Thresholds are initial experimental heuristics, not optimal settings.
